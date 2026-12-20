@@ -43,3 +43,16 @@ done
 sips -g pixelHeight -g pixelWidth screenshots/*.png
 # Each screen must differ from the others; identical files mean a link did not open.
 test "$(shasum screenshots/*.png | awk '{print $1}' | sort -u | wc -l)" -eq 4
+# Large text: with the reader's accessibility text size the magazine and an article must still
+# open and lay out. These two pictures are checked by eye before a release.
+xcrun simctl ui "$device" content_size accessibility-large
+xcrun simctl terminate "$device" "$bundle" || true
+pid=$(xcrun simctl launch "$device" "$bundle" -AppleLanguages '(he)' -AppleLocale he_IL | awk '{print $NF}')
+sleep 9
+kill -0 "$pid"
+xcrun simctl io "$device" screenshot screenshots/large-magazine.png
+xcrun simctl openurl "$device" "donnaalxia://article/42751"
+sleep 6
+kill -0 "$pid"
+xcrun simctl io "$device" screenshot screenshots/large-article.png
+xcrun simctl ui "$device" content_size large
