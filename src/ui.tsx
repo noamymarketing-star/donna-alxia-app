@@ -8,6 +8,7 @@ import {
   ViewStyle,
   Linking,
   ScrollView,
+  useWindowDimensions,
 } from "react-native";
 import { Image } from "expo-image";
 import * as WebBrowser from "expo-web-browser";
@@ -185,25 +186,25 @@ export function Bar({
   action?: () => void;
   link?: string;
 }) {
+  // From the largest standard text size up, a heading and its link no longer fit side by side,
+  // and squeezing the heading broke "בחירת המערכת" in the middle of a word. There the link goes
+  // under the heading.
+  const stack = useWindowDimensions().fontScale > 1.3;
   return (
     <View
       style={[
-        spread,
+        stack ? { alignItems: "flex-end", gap: 4 } : spread,
         {
           marginTop: 18,
           marginBottom: 10,
           marginHorizontal: 19,
           minHeight: 43,
-          // At large text sizes the link moves under the heading instead of squeezing it
-          // until a word breaks in the middle.
-          flexWrap: "wrap",
-          columnGap: 12,
         },
       ]}
     >
       <Text
         accessibilityRole="header"
-        style={[title, { fontSize: 26, flexGrow: 1, flexShrink: 1 }]}
+        style={[title, { fontSize: 26 }, !stack && { flex: 1 }]}
       >
         {name}
       </Text>

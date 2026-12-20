@@ -292,9 +292,9 @@ export default function Feed({
                     }}
                   />
                   <View
-                    style={[spread, { paddingHorizontal: 4, paddingTop: 6 }]}
+                    style={[spread, { paddingHorizontal: 4, paddingTop: 6, gap: 6 }]}
                   >
-                    <Text style={strong}>{t.name}</Text>
+                    <Text style={[strong, { flexShrink: 1 }]}>{t.name}</Text>
                     <ArrowLeft color={wine} size={18} />
                   </View>
                 </Tap>
