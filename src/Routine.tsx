@@ -193,7 +193,10 @@ export function Routine({
             }}
           >
             <View style={[spread, { flexWrap: "wrap", columnGap: 12 }]}>
-              <Text style={[title, { fontSize: 24, flexShrink: 1 }]}>
+              <Text
+                accessibilityRole="header"
+                style={[title, { fontSize: 24, flexShrink: 1 }]}
+              >
                 {ratio === 1
                   ? "סיימת את כל השלבים"
                   : "שגרת ה" + partNames[part]}
@@ -207,7 +210,7 @@ export function Routine({
                 height: 7,
                 backgroundColor: palette.track,
                 borderRadius: 5,
-                alignItems: "flex-end",
+                alignItems: "flex-start",
               }}
             >
               <View
@@ -233,9 +236,10 @@ export function Routine({
                     accessible
                     accessibilityLabel={
                       d.toLocaleDateString("he-IL") +
-                      ", " +
+                      ", בוצעו " +
                       completed +
-                      " שלבים"
+                      " מתוך " +
+                      steps.length
                     }
                     style={[center, { gap: 5 }]}
                   >
@@ -430,7 +434,7 @@ function PressableStep({
   return (
     <Tap
       label={label}
-      selected={checked}
+      value={checked ? "בוצע" : "לא בוצע"}
       action={toggle}
       style={{ ...row, minHeight: 47, flex: 1, gap: 13 }}
     >

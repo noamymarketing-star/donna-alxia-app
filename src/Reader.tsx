@@ -198,7 +198,7 @@ export default function Reader({
         </View>
       )}
       <View
-        style={{ backgroundColor: border, height: 3, alignItems: "flex-end" }}
+        style={{ backgroundColor: border, height: 3, alignItems: "flex-start" }}
       >
         <View
           style={{

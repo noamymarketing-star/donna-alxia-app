@@ -83,7 +83,9 @@ export default function App() {
     <SafeAreaProvider>
       <StatusBar style="auto" />
       <SafeAreaView
-        style={{ flex: 1, backgroundColor: paper, direction: "ltr" }}
+        // The whole app lays out right to left. Besides the picture, this tells iOS the reading
+        // order: VoiceOver moves through each row from the right, as a Hebrew reader does.
+        style={{ flex: 1, backgroundColor: paper, direction: "rtl" }}
       >
         {fonts || error ? (
           <Magazine />
@@ -250,7 +252,7 @@ function Magazine() {
         width: "100%",
         maxWidth: 570,
         alignSelf: "center",
-        direction: "ltr",
+        direction: "rtl",
         backgroundColor: paper,
       }}
     >

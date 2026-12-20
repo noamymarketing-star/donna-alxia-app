@@ -75,8 +75,9 @@ export const {
   onWine,
   brand,
 } = palette;
+// In the app's right-to-left layout a row starts at the right.
 export const row: ViewStyle = {
-  flexDirection: "row-reverse",
+  flexDirection: "row",
   alignItems: "center",
 };
 export const spread: ViewStyle = { ...row, justifyContent: "space-between" };
@@ -88,7 +89,8 @@ export const type: TextStyle = {
   fontFamily: "Heebo",
   color: ink,
   writingDirection: "rtl",
-  textAlign: "right",
+  // No textAlign: in a right-to-left layout the natural alignment is the right edge, while an
+  // explicit "right" is mirrored to the left edge by React Native on iOS.
   fontSize: 16,
 };
 export const strong: TextStyle = { ...type, fontFamily: "HeeboBold" };
@@ -135,17 +137,21 @@ export function Tap({
   children,
   style,
   selected,
+  value,
 }: {
   label: string;
   action: () => void;
   children: React.ReactNode;
   style?: ViewStyle;
   selected?: boolean;
+  /** Read after the label, such as a step's "בוצע". */
+  value?: string;
 }) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityValue={value === undefined ? undefined : { text: value }}
       accessibilityState={selected === undefined ? undefined : { selected }}
       onPress={action}
       style={(s) => [style, pressed(s)]}
@@ -233,7 +239,7 @@ export function Bar({
   return (
     <View
       style={[
-        stack ? { alignItems: "flex-end", gap: 4 } : spread,
+        stack ? { alignItems: "flex-start", gap: 4 } : spread,
         {
           marginTop: 18,
           marginBottom: 10,
@@ -278,9 +284,10 @@ export function Chips({
         showsHorizontalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         style={{ flexGrow: 0 }}
+        // A right-to-left scroller starts at the right, where "הכול" is.
         onContentSizeChange={() => {
           if (!value || value === "טיפוח פנים" || value === "איפור")
-            scroller.current?.scrollToEnd({ animated: false });
+            scroller.current?.scrollTo({ x: 0, animated: false });
         }}
         contentContainerStyle={{
           alignItems: "center",
@@ -289,7 +296,7 @@ export function Chips({
           paddingVertical: 2,
         }}
       >
-        {chips.reverse().map((t) => (
+        {chips.map((t) => (
           <Tap
             key={t}
             label={t || "הכול"}
