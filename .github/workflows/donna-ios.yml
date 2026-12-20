@@ -57,6 +57,7 @@ jobs:
             screenshots/*.png
             screenshots/*.json
             screenshots/*.err
+            screenshots/*.txt
           if-no-files-found: error
           retention-days: 7
       - name: Archive Donna Alxia

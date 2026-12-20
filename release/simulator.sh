@@ -38,12 +38,23 @@ shoot() { # shoot <file> <link>
   xcrun simctl terminate "$device" "$bundle" >/dev/null 2>&1 || true
   pid=$(xcrun simctl launch "$device" "$bundle" -AppleLanguages '(he)' -AppleLocale he_IL \
     -DonnaLink "$2" | awk '{print $NF}')
+  start=$(date +%s)
   sleep 10
   kill -0 "$pid"
   xcrun simctl io "$device" screenshot "screenshots/$1.png"
+  # A second picture ten seconds later tells a slow start from a screen that never draws.
+  sleep 10
+  kill -0 "$pid"
+  xcrun simctl io "$device" screenshot "screenshots/late-$1.png"
   if $ax && $dump; then
-    idb ui describe-all --udid "$device" --json > "screenshots/ax-$1.json" 2> "screenshots/ax-$1.err" || true
+    for try in 1 2 3; do
+      idb ui describe-all --udid "$device" --json > "screenshots/ax-$1.json" 2> "screenshots/ax-$1.err" || true
+      test "$(wc -c < "screenshots/ax-$1.json")" -gt 2000 && break
+      sleep 3
+    done
   fi
+  xcrun simctl spawn "$device" log show --start "$(date -r "$start" '+%Y-%m-%d %H:%M:%S')" --style compact \
+    --predicate 'process == "DonnaAlxia"' > "screenshots/log-$1.txt" 2>&1 || true
 }
 mkdir -p screenshots
 dump=true
