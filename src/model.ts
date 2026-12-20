@@ -1,0 +1,446 @@
+import { parseDocument } from "htmlparser2";
+import { decodeHTML } from "entities";
+import catalog from "./catalog.json";
+import catalogInfo from "./catalog-date.json";
+
+export const site = "https://blogs.donnaalxia.com";
+// Newest publish date and newest edit time (site time) in the bundled catalog. The app asks the
+// site only for posts published or changed after them, so new articles become searchable alone.
+export const catalogAsOf: { date: string; modified: string } = catalogInfo;
+export const topics = [
+  {
+    name: "טיפוח פנים",
+    ids: [458, 459, 460, 461, 462, 487, 488, 474, 475],
+    cover: 42822,
+  },
+  {
+    name: "איפור",
+    ids: [451, 452, 453, 454, 455, 456, 457, 481, 491],
+    cover: 42627,
+  },
+  { name: "שיער", ids: [463, 465, 466, 467, 480, 486], cover: 42741 },
+  { name: "ציפורניים", ids: [472, 473], cover: 42906 },
+  { name: "טיפוח הגוף", ids: [468, 469, 471, 482, 508], cover: 40741 },
+  { name: "לייף סטייל", ids: [476, 477, 478, 479, 485], cover: 40723 },
+];
+// Category id -> parent id, learned from the site. A category the editors add later is
+// filed under the topic of its nearest known ancestor, with no app update.
+const parents = new Map<number, number>();
+export function learnParents(rows: { id: number; parent: number }[]) {
+  for (const { id, parent } of rows)
+    if (Number.isInteger(id) && Number.isInteger(parent) && id !== parent)
+      parents.set(id, parent);
+}
+function knownTopic(category: number) {
+  let id: number | undefined = category;
+  for (let depth = 0; id && depth < 8; depth++) {
+    const hit = topics.find((t) => t.ids.includes(id!));
+    if (hit) return hit.name;
+    id = parents.get(id);
+  }
+}
+export function topicOf(categories: number[] = []) {
+  for (const id of categories) {
+    const name = knownTopic(id);
+    if (name) return name;
+  }
+  return "לייף סטייל";
+}
+export function topicIds(name: string) {
+  const group = topics.find((t) => t.name === name);
+  if (!group) return [];
+  const ids = new Set(group.ids);
+  for (const id of parents.keys()) if (knownTopic(id) === name) ids.add(id);
+  return [...ids].sort((a, b) => a - b);
+}
+export type Block = {
+  kind: "title" | "para" | "item" | "table" | "photo";
+  text: string;
+  src?: string;
+};
+export type Story = {
+  id: number;
+  title: string;
+  url: string;
+  topic: string;
+  date: string;
+  author: string;
+  image?: string;
+  // Smaller copies WordPress already keeps of the cover: ~300px for list rows, 768px for cards.
+  thumb?: string;
+  wide?: string;
+  blocks: Block[];
+  minutes: number;
+};
+export type Post = {
+  id: number;
+  title: { rendered: string };
+  link: string;
+  categories: number[];
+  date: string;
+  content: { rendered: string; protected?: boolean };
+  yoast_head_json?: {
+    author?: string;
+    og_image?: { url: string; width?: number; height?: number }[];
+  };
+};
+// WordPress names a resized copy file-WxH.ext, scaled to fit the box and never enlarged.
+export function resized(
+  url: string | undefined,
+  width: number | undefined,
+  height: number | undefined,
+  maxW: number,
+  maxH = 0,
+) {
+  if (!url || !width || !height || /-\d+x\d+\.[a-z0-9]+$/i.test(url)) return;
+  const ratio = Math.min(maxW / width, maxH ? maxH / height : Infinity);
+  if (!(ratio < 1)) return;
+  const w = Math.round(width * ratio),
+    h = Math.round(height * ratio);
+  return url.replace(/(\.[a-z0-9]+)$/i, `-${w}x${h}$1`);
+}
+// The same picture in any of its sizes: photo-768x512.webp and photo.webp are one image.
+export const original = (url: string) => url.replace(/-\d+x\d+(\.[a-z0-9]+)$/i, "$1");
+// From a srcset, the smallest copy that still fills a phone-width column (>= 700px).
+export function fromSrcset(srcset?: string) {
+  const options = (srcset || "")
+    .split(",")
+    .map((part) => part.trim().split(/\s+/))
+    .map(([url, w]) => ({ url, w: Number(w?.replace(/w$/, "")) }))
+    .filter((o) => o.url && o.w > 0)
+    .sort((a, b) => a.w - b.w);
+  return (options.find((o) => o.w >= 700) ?? options[options.length - 1])?.url;
+}
+function clean(s: string) {
+  return s.replace(/[\s\u200b]+/g, " ").trim();
+}
+function allowed(s?: string) {
+  return s?.startsWith(site + "/") ? s : undefined;
+}
+function photo(s?: string) {
+  return s?.startsWith(site + "/wp-content/uploads/") && !s.includes("cropped-")
+    ? s
+    : undefined;
+}
+export function story(raw: Post): Story | null {
+  if (
+    !Number.isInteger(raw?.id) ||
+    !raw.title?.rendered ||
+    !allowed(raw.link) ||
+    raw.content?.protected ||
+    !raw.content?.rendered ||
+    raw.content.rendered.length > 500000
+  )
+    return null;
+  const title = clean(decodeHTML(raw.title.rendered.replace(/<[^>]+>/g, "")));
+  const blocks: Block[] = [];
+  const root = parseDocument(raw.content.rendered);
+  type Child = (typeof root.children)[number];
+  const ignore =
+    /^(script|style|iframe|noscript|nav|button|form|input|svg|audio|video|figcaption|template)$/;
+  function plain(n: Child): string {
+    if (n.type === "text") return n.data;
+    if (!("attribs" in n) || ignore.test(n.name)) return "";
+    if (n.name === "br") return " ";
+    return n.children
+      .map(plain)
+      .join(/^(tr|td|th|p|li)$/.test(n.name) ? " " : "");
+  }
+  const og = raw.yoast_head_json?.og_image?.[0];
+  let image = photo(og?.url);
+  const thumb = photo(resized(image, og?.width, og?.height, 300, 300));
+  const wide = photo(resized(image, og?.width, og?.height, 768));
+  function walk(n: Child) {
+    if (n.type === "text") {
+      const t = clean(n.data);
+      if (t) blocks.push({ kind: "para", text: t });
+      return;
+    }
+    if (
+      !("attribs" in n) ||
+      ignore.test(n.name) ||
+      n.attribs["aria-hidden"] === "true"
+    )
+      return;
+    if (n.name === "img") {
+      const src = photo(fromSrcset(n.attribs.srcset)) ?? photo(n.attribs.src);
+      if (!image) image = src;
+      else if (
+        src &&
+        original(src) !== original(image) &&
+        !blocks.some((b) => b.src && original(b.src) === original(src)) &&
+        blocks.length > 0
+      )
+        blocks.push({ kind: "photo", text: clean(n.attribs.alt || ""), src });
+      return;
+    }
+    if (
+      /^(p|li|h[1-6]|tr|summary|dt|dd|blockquote|pre|address)$/.test(n.name)
+    ) {
+      const t = clean(
+        n.name === "tr"
+          ? n.children.map(plain).map(clean).filter(Boolean).join("  ·  ")
+          : plain(n),
+      );
+      if (t && !(blocks.length === 0 && t === title)) {
+        const kind =
+          n.name === "li"
+            ? "item"
+            : /^h|^summary|^dt/.test(n.name)
+              ? "title"
+              : n.name === "tr"
+                ? "table"
+                : "para";
+        blocks.push({ kind, text: t });
+      }
+      if (!t) n.children.forEach(walk);
+      return;
+    }
+    n.children.forEach(walk);
+  }
+  root.children.forEach(walk);
+  const words = blocks.reduce(
+    (total, b) => total + b.text.split(/\s+/).length,
+    0,
+  );
+  if (words < 20) return null;
+  return {
+    id: raw.id,
+    title,
+    url: raw.link,
+    date: raw.date.slice(0, 10),
+    author: raw.yoast_head_json?.author || "מערכת דונה אלקסיה",
+    topic: topicOf(raw.categories),
+    image,
+    ...(thumb && { thumb }),
+    ...(wide && { wide }),
+    blocks,
+    minutes: Math.max(1, Math.ceil(words / 195)),
+  };
+}
+export function unique(...sets: Story[][]) {
+  const ids = new Set<number>();
+  return sets.flat().filter((s) => !ids.has(s.id) && ids.add(s.id));
+}
+export const normalized = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/[\u0591-\u05c7'"״׳]/g, "")
+    .replace(/[-–,.:?!]+/g, " ")
+    .trim();
+export function filterStories(stories: Story[], topic: string, query: string) {
+  const words = normalized(query).split(/\s+/);
+  return stories.filter((s) => {
+    if (topic && topic !== s.topic) return false;
+    const text = normalized(s.title + " " + s.topic);
+    return words.every((w) => text.includes(w));
+  });
+}
+// Article IDs can reveal the topic of a result. Never put the user's search string into a URL.
+// One searchable entry per article: the bundled catalog plus whatever the site published since.
+export type Entry = { id: number; title: string; categories: number[]; date?: string };
+type IndexItem = Pick<Story, "id" | "title"> & { categories: number[] };
+const index = new Map<number, IndexItem>(
+  catalog.map(({ id, title, categories }) => [id, { id, title, categories }]),
+);
+export function addToIndex(entries: Entry[]) {
+  let added = 0;
+  for (const { id, title, categories } of entries) {
+    if (!Number.isInteger(id) || typeof title !== "string" || !title) continue;
+    if (!index.has(id)) added++;
+    index.set(id, { id, title, categories: Array.isArray(categories) ? categories : [] });
+  }
+  return added;
+}
+export const indexSize = () => index.size;
+export function findIds(query: string, topic: string) {
+  const words = normalized(query).split(/\s+/);
+  return Array.from(index.values())
+    .filter((item) => {
+      const name = topicOf(item.categories);
+      if (topic && name !== topic) return false;
+      const text = normalized(item.title + " " + name);
+      return words.every((w) => text.includes(w));
+    })
+    .map((item) => item.id)
+    .sort((a, b) => b - a);
+}
+export function feedURL(page: number, topic = "", ids?: number[]) {
+  const group = topicIds(topic);
+  return (
+    site +
+    "/wp-json/wp/v2/posts?per_page=12&page=" +
+    (ids ? 1 : page) +
+    "&_fields=id,link,date,title,categories,content,yoast_head_json.og_image,yoast_head_json.author" +
+    (group.length && !ids ? "&categories=" + group.join(",") : "") +
+    (ids ? "&include=" + ids.join(",") + "&orderby=include" : "")
+  );
+}
+// Titles and categories of posts published (`after`) or changed (`modified_after`) after a
+// time (site time, no timezone). Both are needed here: a scheduled post goes live after its
+// last edit, and editors often publish with an earlier date. Only a time is sent, no words.
+export type Cursor = { date: string; modified: string };
+export function indexURL(field: "after" | "modified_after", time: string, page: number) {
+  return (
+    site +
+    "/wp-json/wp/v2/posts?per_page=100&order=desc&orderby=" +
+    (field === "after" ? "date" : "modified") +
+    "&page=" +
+    page +
+    "&" +
+    field +
+    "=" +
+    encodeURIComponent(time) +
+    "&_fields=id,title,categories,date,modified"
+  );
+}
+export const categoriesURL =
+  site + "/wp-json/wp/v2/categories?per_page=100&_fields=id,parent";
+const ask = (url: string, signal: AbortSignal) =>
+  fetch(url, { signal, credentials: "omit", headers: { Accept: "application/json" } });
+type Row = { id: number; title?: { rendered?: string }; categories?: number[]; date?: string; modified?: string };
+async function changedSince(field: "after" | "modified_after", time: string, signal: AbortSignal) {
+  const rows: Row[] = [];
+  for (let page = 1, pages = 1; page <= pages && page <= 20; page++) {
+    const res = await ask(indexURL(field, time, page), signal);
+    if (!res.ok) throw Error("Index unavailable");
+    const batch: Row[] = await res.json();
+    if (!Array.isArray(batch)) throw Error("Invalid index");
+    pages = Number(res.headers.get("X-WP-TotalPages")) || 1;
+    rows.push(...batch);
+  }
+  return rows;
+}
+const later = (a: string, b?: string) => (b && b > a ? b : a);
+export async function syncIndex(since: Cursor, signal: AbortSignal) {
+  const [published, changed] = await Promise.all([
+    changedSince("after", since.date, signal),
+    changedSince("modified_after", since.modified, signal),
+  ]);
+  const found = new Map<number, Entry>();
+  const next = { ...since };
+  for (const r of [...published, ...changed]) {
+    next.date = later(next.date, r.date);
+    next.modified = later(next.modified, r.modified);
+    const title = clean(decodeHTML((r.title?.rendered ?? "").replace(/<[^>]+>/g, "")));
+    if (Number.isInteger(r.id) && title)
+      found.set(r.id, { id: r.id, title, categories: r.categories ?? [], date: r.date });
+  }
+  addToIndex([...found.values()]);
+  return { found: [...found.values()], next };
+}
+export async function syncTopics(signal: AbortSignal) {
+  const res = await ask(categoriesURL, signal);
+  if (!res.ok) throw Error("Categories unavailable");
+  const rows = await res.json();
+  if (!Array.isArray(rows)) throw Error("Invalid categories");
+  learnParents(rows);
+  return rows as { id: number; parent: number }[];
+}
+// "New" means published in the last three days of the reader's calendar.
+export function isFresh(date: string, now = new Date()) {
+  const [y, m, d] = date.split("-").map(Number);
+  if (!y || !m || !d) return false;
+  const days = (new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() -
+    new Date(y, m - 1, d).getTime()) / 864e5;
+  return days >= 0 && days <= 3;
+}
+export async function fetchFeed(
+  page: number,
+  topic: string,
+  query: string,
+  signal: AbortSignal,
+) {
+  const matches = query.trim() ? findIds(query, topic) : undefined;
+  const ids = matches?.slice((page - 1) * 12, page * 12);
+  if (ids && !ids.length) return { items: [], more: false };
+  const res = await fetch(feedURL(page, topic, ids), {
+    signal,
+    credentials: "omit",
+    headers: { Accept: "application/json" },
+  });
+  if (!res.ok) throw Error("Feed unavailable");
+  const data: Post[] = await res.json();
+  if (!Array.isArray(data)) throw Error("Invalid feed");
+  const items = data.map(story).filter((x): x is Story => !!x);
+  addToIndex(
+    data
+      .filter((p) => items.some((s) => s.id === p.id))
+      .map((p) => ({
+        id: p.id,
+        title: items.find((s) => s.id === p.id)!.title,
+        categories: p.categories ?? [],
+      })),
+  );
+  return {
+    items,
+    more: matches
+      ? matches.length > page * 12
+      : page <
+        Number(
+          res.headers.get("X-WP-TotalPages") ??
+            (data.length === 12 ? page + 1 : page),
+        ),
+  };
+}
+export const partNames = ["בוקר", "ערב"] as const;
+export type Part = 0 | 1;
+export type Step = { id: string; label: string; source?: number };
+export type Library = {
+  saved: Story[];
+  progress: Record<number, number>;
+  size: number;
+  steps: [Step[], Step[]];
+  done: Record<string, string[]>;
+};
+export function initial(): Library {
+  return {
+    saved: [],
+    progress: {},
+    size: 18,
+    steps: [
+      [
+        { id: "am1", label: "ניקוי פנים" },
+        { id: "am2", label: "קרם לחות" },
+        { id: "am3", label: "הגנה מהשמש" },
+      ],
+      [
+        { id: "pm1", label: "הסרת איפור" },
+        { id: "pm2", label: "ניקוי פנים" },
+        { id: "pm3", label: "קרם לחות" },
+      ],
+    ],
+    done: {},
+  };
+}
+export function localDay(d: Date) {
+  return [
+    d.getFullYear(),
+    String(d.getMonth() + 1).padStart(2, "0"),
+    String(d.getDate()).padStart(2, "0"),
+  ].join("-");
+}
+export function toggle<T>(values: T[], value: T) {
+  return values.includes(value)
+    ? values.filter((v) => v !== value)
+    : [...values, value];
+}
+export function mark(lib: Library, date: string, id: string) {
+  const done = { ...lib.done, [date]: toggle(lib.done[date] || [], id) };
+  for (const key of Object.keys(done).sort().slice(0, -31)) delete done[key];
+  return { ...lib, done };
+}
+export function toggleSaved(lib: Library, item: Story) {
+  return {
+    ...lib,
+    saved: lib.saved.some((i) => i.id === item.id)
+      ? lib.saved.filter((i) => i.id !== item.id)
+      : [item, ...lib.saved],
+  };
+}
+export function withSteps(lib: Library, part: Part, steps: Step[]): Library {
+  return {
+    ...lib,
+    steps: part === 0 ? [steps, lib.steps[1]] : [lib.steps[0], steps],
+  };
+}

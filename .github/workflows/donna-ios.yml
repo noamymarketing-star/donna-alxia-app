@@ -1,0 +1,87 @@
+name: Donna Alxia iOS
+on:
+  push:
+    tags: ["donna-preview-*", "donna-testflight-*"]
+permissions:
+  contents: read
+concurrency:
+  group: donna-ios-${{ startsWith(github.ref_name, 'donna-preview-arm-') && 'arm' || startsWith(github.ref_name, 'donna-preview-medium-') && 'medium' || startsWith(github.ref_name, 'donna-preview-') && 'simulator' || 'archive' }}
+  cancel-in-progress: false
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --no-audit
+      - run: npm run check && npm test
+      - run: npx expo export -p ios
+  iphone:
+    needs: checks
+    runs-on: ${{ startsWith(github.ref_name, 'donna-preview-arm-') && 'macos-26' || 'macos-26-intel' }}
+    timeout-minutes: 45
+    env:
+      CI: '1'
+      EXPO_NO_TELEMETRY: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --no-audit
+      - name: Generate the Xcode workspace
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          node -e "const fs=require('fs'), a=require('./app.json'); if(a.expo.ios.bundleIdentifier!=='com.donnaalxia.magazine')throw Error('Wrong app'); a.expo.ios.buildNumber=String(100+Number(process.env.GITHUB_RUN_NUMBER)); fs.writeFileSync('app.json', JSON.stringify(a))"
+          npx expo prebuild --platform ios --no-install
+          cd ios && pod install
+      - name: Test release on iPhone simulator
+        if: startsWith(github.ref_name, 'donna-preview-')
+        run: bash release/simulator.sh
+      - name: Store simulator screenshot
+        if: startsWith(github.ref_name, 'donna-preview-')
+        uses: actions/upload-artifact@v4
+        with:
+          name: Donna-iPhone
+          path: screenshots/*.png
+          if-no-files-found: error
+          retention-days: 7
+      - name: Archive Donna Alxia
+        if: startsWith(github.ref_name, 'donna-testflight-')
+        run: |
+          xcodebuild archive -workspace ios/DonnaAlxia.xcworkspace -scheme DonnaAlxia \
+            -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/Donna.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=""
+      - name: Sign the verified archive and upload to TestFlight
+        if: startsWith(github.ref_name, 'donna-testflight-')
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          umask 077
+          archive="$RUNNER_TEMP/Donna.xcarchive"
+          id=$(/usr/libexec/PlistBuddy -c 'Print :ApplicationProperties:CFBundleIdentifier' "$archive/Info.plist")
+          test "$id" = 'com.donnaalxia.magazine'
+          : "${ASC_KEY_P8:?}" "${ASC_ISSUER_ID:?}" "${ASC_KEY_ID:?}" "${APPLE_TEAM_ID:?}"
+          key="$RUNNER_TEMP/DonnaKey.p8"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$ASC_KEY_P8" > "$key"
+          unset ASC_KEY_P8
+          sed "s/TEAM_ID/$APPLE_TEAM_ID/" release/ExportOptions.plist > "$RUNNER_TEMP/ExportOptions.plist"
+          xcodebuild -exportArchive -archivePath "$archive" -exportPath "$RUNNER_TEMP/export" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -allowProvisioningUpdates \
+            -authenticationKeyPath "$key" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID"
