@@ -9,6 +9,7 @@ import {
   ActivityIndicator,
   BackHandler,
   AppState,
+  Settings,
 } from "react-native";
 import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
@@ -206,6 +207,13 @@ function Magazine() {
     }
     const subscription = Linking.addEventListener("url", event => handleLink(event.url));
     Linking.getInitialURL().then(handleLink).catch(() => {});
+    // A simulator launched with `-DonnaLink donnaalxia://...` opens that screen directly. Only a
+    // developer launching the app can set it; the release screenshots use it so no system
+    // "Open in ...?" prompt stands in front of the screen.
+    if (Platform.OS === "ios") {
+      const launchLink = Settings.get("DonnaLink");
+      if (typeof launchLink === "string") handleLink(launchLink);
+    }
     return () => { live = false; subscription.remove(); };
   }, []);
   useEffect(() => {

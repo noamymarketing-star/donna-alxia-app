@@ -18,41 +18,32 @@ derived="$RUNNER_TEMP/donna-derived"
 xcodebuild build -workspace ios/DonnaAlxia.xcworkspace -scheme DonnaAlxia \
   -sdk iphonesimulator -configuration Release -destination "id=$device" \
   -derivedDataPath "$derived" ONLY_ACTIVE_ARCH=YES ARCHS="$(uname -m)" CODE_SIGNING_ALLOWED=NO
-# Approve the app's own link scheme in advance, so opening donnaalxia:// links does not stop
-# at the system "Open in ...?" dialog and every screenshot shows the screen it names.
-prefs="$HOME/Library/Developer/CoreSimulator/Devices/$device/data/Library/Preferences"
-mkdir -p "$prefs"
-defaults write "$prefs/com.apple.launchservices.schemeapproval.plist" \
-  "com.apple.CoreSimulator.CoreSimulatorBridge-->donnaalxia" -string com.donnaalxia.magazine
 xcrun simctl bootstatus "$device" -b
 trap 'xcrun simctl shutdown "$device" || true' EXIT
 xcrun simctl install "$device" "$derived/Build/Products/Release-iphonesimulator/DonnaAlxia.app"
 xcrun simctl status_bar "$device" override --time '9:41' --batteryState charged --batteryLevel 100 || true
 bundle=com.donnaalxia.magazine
-pid=$(xcrun simctl launch "$device" "$bundle" -AppleLanguages '(he)' -AppleLocale he_IL | awk '{print $NF}')
-sleep 9
-kill -0 "$pid"
-mkdir -p screenshots
-xcrun simctl io "$device" screenshot screenshots/magazine.png
-for screen in discover article/42751 routine; do
-  xcrun simctl openurl "$device" "donnaalxia://$screen"
-  sleep 6
+# Each screen is opened by launching the app with -DonnaLink, which App.tsx reads at start.
+# Opening a link with simctl openurl would stop at the system "Open in ...?" prompt.
+shoot() { # shoot <file> <link>
+  xcrun simctl terminate "$device" "$bundle" >/dev/null 2>&1 || true
+  pid=$(xcrun simctl launch "$device" "$bundle" -AppleLanguages '(he)' -AppleLocale he_IL \
+    -DonnaLink "$2" | awk '{print $NF}')
+  sleep 10
   kill -0 "$pid"
-  xcrun simctl io "$device" screenshot "screenshots/${screen%/*}.png"
-done
+  xcrun simctl io "$device" screenshot "screenshots/$1.png"
+}
+mkdir -p screenshots
+shoot magazine donnaalxia://magazine
+shoot discover donnaalxia://discover
+shoot article donnaalxia://article/42751
+shoot routine donnaalxia://routine
 sips -g pixelHeight -g pixelWidth screenshots/*.png
-# Each screen must differ from the others; identical files mean a link did not open.
-test "$(shasum screenshots/*.png | awk '{print $1}' | sort -u | wc -l)" -eq 4
+# Each screen must differ from the others; identical files mean a screen did not open.
+test "$(shasum screenshots/magazine.png screenshots/discover.png screenshots/article.png screenshots/routine.png | awk '{print $1}' | sort -u | wc -l)" -eq 4
 # Large text: with the reader's accessibility text size the magazine and an article must still
 # open and lay out. These two pictures are checked by eye before a release.
 xcrun simctl ui "$device" content_size accessibility-large
-xcrun simctl terminate "$device" "$bundle" || true
-pid=$(xcrun simctl launch "$device" "$bundle" -AppleLanguages '(he)' -AppleLocale he_IL | awk '{print $NF}')
-sleep 9
-kill -0 "$pid"
-xcrun simctl io "$device" screenshot screenshots/large-magazine.png
-xcrun simctl openurl "$device" "donnaalxia://article/42751"
-sleep 6
-kill -0 "$pid"
-xcrun simctl io "$device" screenshot screenshots/large-article.png
+shoot large-magazine donnaalxia://magazine
+shoot large-article donnaalxia://article/42751
 xcrun simctl ui "$device" content_size large
