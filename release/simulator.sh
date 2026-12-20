@@ -13,6 +13,15 @@ if not choices:
 print("Chosen iPhone:",max(choices)[1],file=sys.stderr)
 print(max(choices)[-1])')
 echo "Using simulator $device"
+# idb dumps the accessibility tree the way VoiceOver sees it. Optional: without it the
+# screenshots still run.
+ax=false
+if brew tap facebook/fb >/dev/null 2>&1 && brew install facebook/fb/idb-companion >/dev/null 2>&1 \
+  && { pipx install fb-idb >/dev/null 2>&1 || python3 -m pip install --user --break-system-packages fb-idb >/dev/null 2>&1; }; then
+  export PATH="$HOME/.local/bin:$(python3 -c 'import site; print(site.USER_BASE)')/bin:$PATH"
+  command -v idb >/dev/null && ax=true
+fi
+echo "Accessibility tree dump: $ax"
 derived="$RUNNER_TEMP/donna-derived"
 # Build before starting the simulator to leave memory for the compiler.
 xcodebuild build -workspace ios/DonnaAlxia.xcworkspace -scheme DonnaAlxia \
@@ -32,6 +41,9 @@ shoot() { # shoot <file> <link>
   sleep 10
   kill -0 "$pid"
   xcrun simctl io "$device" screenshot "screenshots/$1.png"
+  if $ax; then
+    idb ui describe-all --udid "$device" --json > "screenshots/ax-$1.json" 2> "screenshots/ax-$1.err" || true
+  fi
 }
 mkdir -p screenshots
 shoot magazine donnaalxia://magazine
