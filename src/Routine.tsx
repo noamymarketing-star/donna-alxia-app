@@ -37,7 +37,9 @@ import {
   center,
   ink,
   wine,
-  white,
+  surface,
+  onWine,
+  palette,
   soft,
   muted,
   border,
@@ -144,7 +146,7 @@ export function Routine({
               row,
               {
                 gap: 6,
-                backgroundColor: "#F4EAEE",
+                backgroundColor: palette.segBg,
                 padding: 4,
                 borderRadius: 17,
                 marginTop: 14,
@@ -170,7 +172,7 @@ export function Routine({
                     minHeight: 45,
                     gap: 7,
                     borderRadius: 14,
-                    backgroundColor: part === i ? white : "transparent",
+                    backgroundColor: part === i ? surface : "transparent",
                   }}
                 >
                   <Sym color={part === i ? wine : muted} size={19} />
@@ -185,7 +187,7 @@ export function Routine({
             style={{
               marginTop: 20,
               borderRadius: 22,
-              backgroundColor: part === 0 ? "#F8E5DF" : "#ECE5F4",
+              backgroundColor: part === 0 ? palette.morning : palette.evening,
               padding: 20,
               gap: 13,
             }}
@@ -203,7 +205,7 @@ export function Routine({
             <View
               style={{
                 height: 7,
-                backgroundColor: "#ffffffbf",
+                backgroundColor: palette.track,
                 borderRadius: 5,
                 alignItems: "flex-end",
               }}
@@ -252,13 +254,13 @@ export function Routine({
                           backgroundColor: full
                             ? wine
                             : completed
-                              ? "#efbaca"
-                              : "#ffffffa8",
+                              ? palette.dayPartial
+                              : palette.dayEmpty,
                         },
                       ]}
                     >
                       {full ? (
-                        <Check size={16} color={white} />
+                        <Check size={16} color={onWine} />
                       ) : (
                         <Text maxFontSizeMultiplier={1.3} style={[small, { color: ink }]}>
                           {d.getDate()}
@@ -398,7 +400,7 @@ export function Routine({
               name={target ? Check : Plus}
               label={target ? "שמירת שינויים" : "הוספת שלב"}
               action={commit}
-              color={white}
+              color={onWine}
               style={{
                 width: 48,
                 height: 48,
@@ -440,12 +442,12 @@ function PressableStep({
             height: 27,
             borderRadius: 15,
             borderWidth: 1.5,
-            borderColor: checked ? wine : "#927F88",
-            backgroundColor: checked ? wine : white,
+            borderColor: checked ? wine : palette.ring,
+            backgroundColor: checked ? wine : surface,
           },
         ]}
       >
-        {checked && <Check size={17} strokeWidth={2.5} color={white} />}
+        {checked && <Check size={17} strokeWidth={2.5} color={onWine} />}
       </View>
       <Text
         style={[

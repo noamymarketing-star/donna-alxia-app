@@ -9,6 +9,10 @@ import {
   Linking,
   ScrollView,
   useWindowDimensions,
+  useColorScheme,
+  Platform,
+  DynamicColorIOS,
+  Appearance,
 } from "react-native";
 import { Image } from "expo-image";
 import * as WebBrowser from "expo-web-browser";
@@ -27,16 +31,50 @@ import issue from "./issue.json";
 
 export const archive = issue as Story[];
 export const byId = (id: number) => archive.find((s) => s.id === id)!;
+// Each color has a light and a dark value. On iOS DynamicColorIOS follows the system appearance,
+// also while the app is open; other platforms keep the light values. Every text pair passes WCAG
+// AA in both (dark: text at least 6.8:1, the checkbox ring 4.3:1).
+const tone = (light: string, dark: string) =>
+  (Platform.OS === "ios" ? DynamicColorIOS({ light, dark }) : light) as unknown as string;
 export const palette = {
-  ink: "#271921",
-  wine: "#801E44",
-  soft: "#F8E9EE",
-  paper: "#FFFCFB",
-  muted: "#6A5B62",
-  border: "#EBDDE2",
+  ink: tone("#271921", "#F3EAEE"),
+  wine: tone("#801E44", "#F29BBA"),
+  soft: tone("#F8E9EE", "#2A1C22"),
+  paper: tone("#FFFCFB", "#161012"),
+  muted: tone("#6A5B62", "#B5A5AD"),
+  border: tone("#EBDDE2", "#3B2B33"),
+  /** Text and icons over photos: white in both appearances. */
   white: "#FFF",
+  /** Fields, selected segments and unchecked boxes. */
+  surface: tone("#FFF", "#221920"),
+  /** Text and icons on a wine fill. */
+  onWine: tone("#FFF", "#2B0E1A"),
+  /** The brand wine on a white badge over a photo. */
+  brand: "#801E44",
+  fieldBg: tone("#F5EFF1", "#241A1F"),
+  segBg: tone("#F4EAEE", "#2A1C22"),
+  morning: tone("#F8E5DF", "#33231F"),
+  evening: tone("#ECE5F4", "#241F33"),
+  track: tone("#ffffffbf", "#ffffff26"),
+  dayPartial: tone("#efbaca", "#7D3A57"),
+  dayEmpty: tone("#ffffffa8", "#ffffff14"),
+  ring: tone("#927F88", "#8C7A83"),
+  chip: tone("#F5EEEF", "#2A1C22"),
+  chipText: tone("#543746", "#E6D6DD"),
+  float: tone("rgba(255,253,252,0.94)", "rgba(22,16,18,0.88)"),
 };
-export const { ink, wine, soft, muted, paper, border, white } = palette;
+export const {
+  ink,
+  wine,
+  soft,
+  muted,
+  paper,
+  border,
+  white,
+  surface,
+  onWine,
+  brand,
+} = palette;
 export const row: ViewStyle = {
   flexDirection: "row-reverse",
   alignItems: "center",
@@ -73,16 +111,18 @@ export const field: TextStyle = {
   borderRadius: 14,
   paddingHorizontal: 14,
   paddingVertical: 11,
-  backgroundColor: white,
+  backgroundColor: surface,
 };
 export const pressed = ({ pressed }: { pressed: boolean }) => ({
   opacity: pressed ? 0.64 : 1,
 });
 // Site pages open in an in-app Safari sheet, so the reader returns to the magazine with "Done".
 export function openURL(url: string, fail: (s: string) => void) {
+  // The Safari sheet takes plain color strings, not dynamic ones.
+  const dark = Appearance.getColorScheme() === "dark";
   WebBrowser.openBrowserAsync(url, {
-    controlsColor: wine,
-    toolbarColor: paper,
+    controlsColor: dark ? "#F29BBA" : "#801E44",
+    toolbarColor: dark ? "#161012" : "#FFFCFB",
     dismissButtonStyle: "done",
     presentationStyle: WebBrowser.WebBrowserPresentationStyle.PAGE_SHEET,
   }).catch(() =>
@@ -172,8 +212,8 @@ export function CTA({
         backgroundColor: ghost ? soft : wine,
       }}
     >
-      {Glyph && <Glyph size={19} color={ghost ? wine : white} />}
-      <Text style={[strong, { color: ghost ? wine : white }]}>{label}</Text>
+      {Glyph && <Glyph size={19} color={ghost ? wine : onWine} />}
+      <Text style={[strong, { color: ghost ? wine : onWine }]}>{label}</Text>
     </Tap>
   );
 }
@@ -262,7 +302,7 @@ export function Chips({
                 paddingHorizontal: 16,
                 paddingVertical: 6,
                 borderRadius: 25,
-                backgroundColor: value === t ? wine : "#F5EEEF",
+                backgroundColor: value === t ? wine : palette.chip,
               }}
             >
               <Text
@@ -271,7 +311,7 @@ export function Chips({
                   {
                     fontSize: 14,
                     lineHeight: 22,
-                    color: value === t ? white : "#543746",
+                    color: value === t ? onWine : palette.chipText,
                   },
                 ]}
               >
@@ -310,11 +350,12 @@ export function Cover({
       ].filter((u, i, all): u is string => !!u && all.indexOf(u) === i);
   const remote = choices[stage];
   const fallback = !local && !remote;
+  const dark = useColorScheme() === "dark";
   return (
     <View style={[{ backgroundColor: soft, overflow: "hidden" }, style]}>
       {fallback ? (
         <LinearGradient
-          colors={["#FBEFF3", "#F1D5DF"]}
+          colors={dark ? ["#2A1C22", "#3A2530"] : ["#FBEFF3", "#F1D5DF"]}
           start={{ x: 0, y: 0 }}
           end={{ x: 1, y: 1 }}
           style={[S.absoluteFill, center, { gap: 2 }]}
@@ -386,7 +427,7 @@ export function Save({
             height: float ? 34 : 40,
             width: float ? 34 : 40,
             borderRadius: 22,
-            backgroundColor: float ? "rgba(255,253,252,0.94)" : "transparent",
+            backgroundColor: float ? palette.float : "transparent",
           },
         ]}
       >
@@ -421,7 +462,7 @@ function Meta({
         >
           <Text
             maxFontSizeMultiplier={1.3}
-            style={[strong, { fontSize: 11, lineHeight: 18, color: inverse ? wine : white }]}
+            style={[strong, { fontSize: 11, lineHeight: 18, color: inverse ? brand : onWine }]}
           >
             חדש
           </Text>

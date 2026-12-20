@@ -40,7 +40,6 @@ import {
   center,
   wine,
   soft,
-  white,
   paper,
   ink,
   muted,
@@ -82,7 +81,7 @@ export default function App() {
   });
   return (
     <SafeAreaProvider>
-      <StatusBar style="dark" />
+      <StatusBar style="auto" />
       <SafeAreaView
         style={{ flex: 1, backgroundColor: paper, direction: "ltr" }}
       >
@@ -518,7 +517,7 @@ function Magazine() {
           }}
         >
           <Text
-            style={[type, { fontSize: 14, color: white, textAlign: "center" }]}
+            style={[type, { fontSize: 14, color: paper, textAlign: "center" }]}
           >
             {message}
           </Text>

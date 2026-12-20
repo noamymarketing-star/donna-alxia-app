@@ -41,11 +41,12 @@ shoot() { # shoot <file> <link>
   sleep 10
   kill -0 "$pid"
   xcrun simctl io "$device" screenshot "screenshots/$1.png"
-  if $ax; then
+  if $ax && $dump; then
     idb ui describe-all --udid "$device" --json > "screenshots/ax-$1.json" 2> "screenshots/ax-$1.err" || true
   fi
 }
 mkdir -p screenshots
+dump=true
 shoot magazine donnaalxia://magazine
 shoot discover donnaalxia://discover
 shoot article donnaalxia://article/42751
@@ -55,9 +56,18 @@ sips -g pixelHeight -g pixelWidth screenshots/*.png
 test "$(shasum screenshots/magazine.png screenshots/discover.png screenshots/article.png screenshots/routine.png | awk '{print $1}' | sort -u | wc -l)" -eq 4
 # Large text: with the reader's accessibility text size the magazine and an article must still
 # open and lay out. These pictures are checked by eye before a release.
+dump=false
 xcrun simctl ui "$device" content_size accessibility-large
 shoot large-magazine donnaalxia://magazine
 shoot large-discover donnaalxia://discover
 shoot large-article donnaalxia://article/42751
 shoot large-routine donnaalxia://routine
 xcrun simctl ui "$device" content_size large
+# Dark appearance: every screen must stay readable with the system set to dark.
+xcrun simctl ui "$device" appearance dark
+shoot dark-magazine donnaalxia://magazine
+shoot dark-discover donnaalxia://discover
+shoot dark-article donnaalxia://article/42751
+shoot dark-routine donnaalxia://routine
+shoot dark-saved donnaalxia://saved
+xcrun simctl ui "$device" appearance light

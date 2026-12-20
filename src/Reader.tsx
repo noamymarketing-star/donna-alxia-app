@@ -47,7 +47,7 @@ import {
   spread,
   ink,
   wine,
-  white,
+  surface,
   soft,
   muted,
   border,
@@ -361,7 +361,7 @@ export default function Reader({
                       minHeight: 44,
                       gap: 7,
                       flex: 1,
-                      backgroundColor: part === i ? white : "transparent",
+                      backgroundColor: part === i ? surface : "transparent",
                       borderRadius: 12,
                     }}
                   >

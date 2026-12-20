@@ -57,7 +57,8 @@
             ]
           }
         ]
-      }
+      },
+      "userInterfaceStyle": "automatic"
     },
     "plugins": [
       "./release/android-config.cjs",

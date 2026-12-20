@@ -38,6 +38,7 @@ import {
   muted,
   soft,
   white,
+  palette,
   border,
 } from "./ui";
 
@@ -195,7 +196,7 @@ export default function Feed({
               marginTop: 9,
               marginBottom: 6,
               paddingHorizontal: 11,
-              backgroundColor: "#F5EFF1",
+              backgroundColor: palette.fieldBg,
               borderRadius: 14,
               gap: 9,
               minHeight: 51,
