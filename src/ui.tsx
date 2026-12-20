@@ -75,7 +75,8 @@ export const {
   onWine,
   brand,
 } = palette;
-// In the app's right-to-left layout a row starts at the right.
+// In the app's right-to-left layout a row starts at the right. React Native swaps left and right
+// there, so a side is written as start (right) or end (left).
 export const row: ViewStyle = {
   flexDirection: "row",
   alignItems: "center",
@@ -284,10 +285,11 @@ export function Chips({
         showsHorizontalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         style={{ flexGrow: 0 }}
-        // A right-to-left scroller starts at the right, where "הכול" is.
+        // In a right-to-left scroller React Native counts offsets from the left, so its "end" is
+        // the right edge, where "הכול" is.
         onContentSizeChange={() => {
           if (!value || value === "טיפוח פנים" || value === "איפור")
-            scroller.current?.scrollTo({ x: 0, animated: false });
+            scroller.current?.scrollToEnd({ animated: false });
         }}
         contentContainerStyle={{
           alignItems: "center",
@@ -424,7 +426,7 @@ export function Save({
         width: 44,
         height: 44,
         ...center,
-        ...(float ? { position: "absolute", left: 6, top: 6 } : {}),
+        ...(float ? { position: "absolute", end: 6, top: 6 } : {}),
       }}
     >
       <View
@@ -464,7 +466,7 @@ function Meta({
             backgroundColor: inverse ? white : wine,
             borderRadius: 7,
             paddingHorizontal: 7,
-            marginLeft: 3,
+            marginEnd: 3,
           }}
         >
           <Text

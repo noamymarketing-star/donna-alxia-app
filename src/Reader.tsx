@@ -329,7 +329,9 @@ export default function Reader({
               backgroundColor: soft,
             }}
           >
-            <Text style={[title, { fontSize: 24 }]}>מה אקח לשגרה שלי?</Text>
+            <Text accessibilityRole="header" style={[title, { fontSize: 24 }]}>
+              מה אקח לשגרה שלי?
+            </Text>
             <Text style={type}>
               הוסיפי שלב קצר. הכתבה תישמר לצדו כדי שתוכלי לחזור אליה.
             </Text>
