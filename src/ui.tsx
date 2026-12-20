@@ -194,12 +194,16 @@ export function Bar({
           marginBottom: 10,
           marginHorizontal: 19,
           minHeight: 43,
+          // At large text sizes the link moves under the heading instead of squeezing it
+          // until a word breaks in the middle.
+          flexWrap: "wrap",
+          columnGap: 12,
         },
       ]}
     >
       <Text
         accessibilityRole="header"
-        style={[title, { fontSize: 26, flex: 1 }]}
+        style={[title, { fontSize: 26, flexGrow: 1, flexShrink: 1 }]}
       >
         {name}
       </Text>

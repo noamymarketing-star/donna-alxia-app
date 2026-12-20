@@ -42,8 +42,10 @@ sips -g pixelHeight -g pixelWidth screenshots/*.png
 # Each screen must differ from the others; identical files mean a screen did not open.
 test "$(shasum screenshots/magazine.png screenshots/discover.png screenshots/article.png screenshots/routine.png | awk '{print $1}' | sort -u | wc -l)" -eq 4
 # Large text: with the reader's accessibility text size the magazine and an article must still
-# open and lay out. These two pictures are checked by eye before a release.
+# open and lay out. These pictures are checked by eye before a release.
 xcrun simctl ui "$device" content_size accessibility-large
 shoot large-magazine donnaalxia://magazine
+shoot large-discover donnaalxia://discover
 shoot large-article donnaalxia://article/42751
+shoot large-routine donnaalxia://routine
 xcrun simctl ui "$device" content_size large

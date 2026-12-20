@@ -190,8 +190,8 @@ export function Routine({
               gap: 13,
             }}
           >
-            <View style={spread}>
-              <Text style={[title, { fontSize: 24 }]}>
+            <View style={[spread, { flexWrap: "wrap", columnGap: 12 }]}>
+              <Text style={[title, { fontSize: 24, flexShrink: 1 }]}>
                 {ratio === 1
                   ? "סיימת את כל השלבים"
                   : "שגרת ה" + partNames[part]}
@@ -237,7 +237,7 @@ export function Routine({
                     }
                     style={[center, { gap: 5 }]}
                   >
-                    <Text style={[small, { color: ink }]}>
+                    <Text maxFontSizeMultiplier={1.3} style={[small, { color: ink }]}>
                       {"אבגדהוש"[d.getDay()]}
                     </Text>
                     <View
@@ -260,7 +260,7 @@ export function Routine({
                       {full ? (
                         <Check size={16} color={white} />
                       ) : (
-                        <Text style={[small, { color: ink }]}>
+                        <Text maxFontSizeMultiplier={1.3} style={[small, { color: ink }]}>
                           {d.getDate()}
                         </Text>
                       )}
