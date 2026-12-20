@@ -18,6 +18,12 @@ derived="$RUNNER_TEMP/donna-derived"
 xcodebuild build -workspace ios/DonnaAlxia.xcworkspace -scheme DonnaAlxia \
   -sdk iphonesimulator -configuration Release -destination "id=$device" \
   -derivedDataPath "$derived" ONLY_ACTIVE_ARCH=YES ARCHS="$(uname -m)" CODE_SIGNING_ALLOWED=NO
+# Approve the app's own link scheme in advance, so opening donnaalxia:// links does not stop
+# at the system "Open in ...?" dialog and every screenshot shows the screen it names.
+prefs="$HOME/Library/Developer/CoreSimulator/Devices/$device/data/Library/Preferences"
+mkdir -p "$prefs"
+defaults write "$prefs/com.apple.launchservices.schemeapproval.plist" \
+  "com.apple.CoreSimulator.CoreSimulatorBridge-->donnaalxia" -string com.donnaalxia.magazine
 xcrun simctl bootstatus "$device" -b
 trap 'xcrun simctl shutdown "$device" || true' EXIT
 xcrun simctl install "$device" "$derived/Build/Products/Release-iphonesimulator/DonnaAlxia.app"
@@ -35,3 +41,5 @@ for screen in discover article/42751 routine; do
   xcrun simctl io "$device" screenshot "screenshots/${screen%/*}.png"
 done
 sips -g pixelHeight -g pixelWidth screenshots/*.png
+# Each screen must differ from the others; identical files mean a link did not open.
+test "$(shasum screenshots/*.png | awk '{print $1}' | sort -u | wc -l)" -eq 4
