@@ -7,6 +7,7 @@ import {
   Platform,
   BackHandler,
   TextInput,
+  Keyboard,
   KeyboardAvoidingView,
   NativeSyntheticEvent,
   NativeScrollEvent,
@@ -134,6 +135,7 @@ export default function Reader({
       ),
     );
     setDraft("");
+    Keyboard.dismiss();
     notify("הכתבה נשמרה והשלב נוסף לשגרת ה" + partNames[part]);
   }
   async function share() {

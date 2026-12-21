@@ -113,6 +113,19 @@ function Magazine() {
   const [counter, bump] = useState(0);
   const queue = useRef(Promise.resolve());
   const toast = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // On iOS the keyboard covers the bottom of the screen, so a message is shown above it. Android
+  // shrinks the window instead and does not send these events.
+  const [keyboard, setKeyboard] = useState(0);
+  useEffect(() => {
+    const shown = Keyboard.addListener("keyboardWillShow", (e) =>
+      setKeyboard(e.endCoordinates.height),
+    );
+    const hidden = Keyboard.addListener("keyboardWillHide", () => setKeyboard(0));
+    return () => {
+      shown.remove();
+      hidden.remove();
+    };
+  }, []);
   function notify(text: string) {
     say(text);
     clearTimeout(toast.current);
@@ -509,7 +522,7 @@ function Magazine() {
           accessibilityLiveRegion="polite"
           style={{
             position: "absolute",
-            bottom: article ? 30 : 80,
+            bottom: keyboard ? keyboard + 12 : article ? 30 : 80,
             maxWidth: "92%",
             alignSelf: "center",
             paddingHorizontal: 22,

@@ -27,6 +27,7 @@ import {
   archive,
   byId,
   type,
+  typed,
   small,
   title,
   strong,
@@ -205,7 +206,7 @@ export default function Feed({
         >
           <Search size={21} color={muted} />
           <TextInput
-            style={[type, { padding: 0, flex: 1, minHeight: 46 }]}
+            style={[typed, { padding: 0, flex: 1, minHeight: 46 }]}
             ref={searchInput}
             accessibilityLabel="חיפוש כתבות"
             autoFocus={focus}

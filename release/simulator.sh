@@ -62,6 +62,63 @@ shoot magazine donnaalxia://magazine
 shoot discover donnaalxia://discover
 shoot article donnaalxia://article/42751
 shoot routine donnaalxia://routine
+# Touch checks, with the simulator's English keyboard: the reader's own steps on a real iPhone.
+# These pictures are checked by eye before a release.
+find_label() { # find_label <label> <type> <lowest y allowed>: prints the center of the element
+  idb ui describe-all --udid "$device" --json 2>/dev/null | python3 -c '
+import json,sys
+label,kind,low=sys.argv[1],sys.argv[2],float(sys.argv[3])
+for e in json.load(sys.stdin):
+    f=e.get("frame") or {}
+    if e.get("AXLabel")==label and e.get("type")==kind and 60<f["y"] and f["y"]+f["height"]<low:
+        print(round(f["x"]+f["width"]/2),round(f["y"]+f["height"]/2)); break
+else: sys.exit(1)' "$@"
+}
+tap() { # tap <label> <type> [lowest y]
+  local at
+  for try in 1 2 3 4; do
+    if at=$(find_label "$1" "$2" "${3:-874}"); then
+      idb ui tap --udid "$device" $at
+      return 0
+    fi
+    sleep 2
+  done
+  echo "Not on screen: $1"
+  return 1
+}
+snap() { xcrun simctl io "$device" screenshot "screenshots/touch-$1.png"; }
+open_app() {
+  xcrun simctl terminate "$device" "$bundle" >/dev/null 2>&1 || true
+  xcrun simctl launch "$device" "$bundle" -AppleLanguages '(he)' -AppleLocale he_IL -DonnaLink "$1" >/dev/null
+  sleep 10
+}
+touch_checks() {
+  # The chosen topic must be fully visible in the bar: the fourth, the last and the first one.
+  open_app donnaalxia://discover
+  tap "ציפורניים" Button; sleep 4; snap topic-nails
+  tap "מגזין" Button; sleep 1; snap back-to-magazine
+  open_app donnaalxia://discover
+  tap "לייף סטייל" Button; sleep 4; snap topic-last
+  # An empty focused field keeps its cursor and placeholder on the right.
+  open_app donnaalxia://magazine
+  tap "חיפוש" Button; sleep 4; snap search-focus
+  open_app donnaalxia://routine
+  tap "שם השלב" TextField; sleep 4; snap routine-field
+  # Adding a step from an article: the message must not hide behind the keyboard.
+  open_app donnaalxia://article/42751
+  for swipe in $(seq 1 40); do
+    find_label "הוספה לשגרה" Button 860 >/dev/null && break
+    idb ui swipe --udid "$device" --duration 0.12 200 700 200 180
+    sleep 1
+  done
+  sleep 2; snap article-end
+  tap "הוספה לשגרה" Button; sleep 1; snap article-empty
+  tap "שלב מהכתבה" TextField; sleep 3; snap article-field
+  tap "הוספה לשגרה" Button 560; sleep 1; snap article-empty-keyboard
+  idb ui text --udid "$device" "G"; sleep 2; snap article-typed
+  tap "הוספה לשגרה" Button 560; sleep 1; snap article-added
+}
+if $ax; then touch_checks || echo "::warning::A touch check stopped early"; fi
 sips -g pixelHeight -g pixelWidth screenshots/*.png
 # Each screen must differ from the others; identical files mean a screen did not open.
 test "$(shasum screenshots/magazine.png screenshots/discover.png screenshots/article.png screenshots/routine.png | awk '{print $1}' | sort -u | wc -l)" -eq 4

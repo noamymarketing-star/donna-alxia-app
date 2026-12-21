@@ -107,8 +107,11 @@ export const small: TextStyle = {
   fontSize: 13,
   lineHeight: 21,
 };
+// A text field is not mirrored like a Text: with no textAlign an empty one follows the keyboard's
+// language, so an English keyboard sent the cursor and the placeholder to the left edge.
+export const typed: TextStyle = { ...type, textAlign: "right" };
 export const field: TextStyle = {
-  ...type,
+  ...typed,
   borderWidth: 1,
   borderColor: border,
   borderRadius: 14,
@@ -277,6 +280,21 @@ export function Chips({
 }) {
   const scroller = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
   const chips = ["", ...topics.map((t) => t.name)];
+  // Offsets and chip positions are both counted from the left edge, in either layout direction.
+  const spots = React.useRef<Record<string, { x: number; width: number }>>({});
+  const widths = React.useRef({ view: 0, content: 0 });
+  // Brings the chosen topic to the middle of the bar, or as near as the bar's ends allow.
+  const reveal = (animated: boolean) => {
+    const spot = spots.current[value];
+    const { view, content } = widths.current;
+    if (!spot || !view || !content) return;
+    const x = spot.x + spot.width / 2 - view / 2;
+    scroller.current?.scrollTo({
+      x: Math.max(0, Math.min(x, content - view)),
+      animated,
+    });
+  };
+  React.useEffect(() => reveal(true), [value]);
   return (
     <View style={{ minHeight: 53 }}>
       <ScrollView
@@ -285,11 +303,13 @@ export function Chips({
         showsHorizontalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         style={{ flexGrow: 0 }}
-        // In a right-to-left scroller React Native counts offsets from the left, so its "end" is
-        // the right edge, where "הכול" is.
-        onContentSizeChange={() => {
-          if (!value || value === "טיפוח פנים" || value === "איפור")
-            scroller.current?.scrollToEnd({ animated: false });
+        onLayout={(e) => {
+          widths.current.view = e.nativeEvent.layout.width;
+          reveal(false);
+        }}
+        onContentSizeChange={(width) => {
+          widths.current.content = width;
+          reveal(false);
         }}
         contentContainerStyle={{
           alignItems: "center",
@@ -299,35 +319,43 @@ export function Chips({
         }}
       >
         {chips.map((t) => (
-          <Tap
+          <View
             key={t}
-            label={t || "הכול"}
-            selected={value === t}
-            action={() => change(t)}
-            style={{ minHeight: 44, ...center }}
+            onLayout={(e) => {
+              const { x, width } = e.nativeEvent.layout;
+              spots.current[t] = { x, width };
+              if (t === value) reveal(false);
+            }}
           >
-            <View
-              style={{
-                paddingHorizontal: 16,
-                paddingVertical: 6,
-                borderRadius: 25,
-                backgroundColor: value === t ? wine : palette.chip,
-              }}
+            <Tap
+              label={t || "הכול"}
+              selected={value === t}
+              action={() => change(t)}
+              style={{ minHeight: 44, ...center }}
             >
-              <Text
-                style={[
-                  strong,
-                  {
-                    fontSize: 14,
-                    lineHeight: 22,
-                    color: value === t ? onWine : palette.chipText,
-                  },
-                ]}
+              <View
+                style={{
+                  paddingHorizontal: 16,
+                  paddingVertical: 6,
+                  borderRadius: 25,
+                  backgroundColor: value === t ? wine : palette.chip,
+                }}
               >
-                {t || "הכול"}
-              </Text>
-            </View>
-          </Tap>
+                <Text
+                  style={[
+                    strong,
+                    {
+                      fontSize: 14,
+                      lineHeight: 22,
+                      color: value === t ? onWine : palette.chipText,
+                    },
+                  ]}
+                >
+                  {t || "הכול"}
+                </Text>
+              </View>
+            </Tap>
+          </View>
         ))}
       </ScrollView>
     </View>
@@ -388,8 +416,9 @@ export function Cover({
           source={local ?? { uri: remote }}
           style={S.absoluteFill}
           contentFit="cover"
-          cachePolicy="disk"
-          transition={local ? 0 : 180}
+          // A picture already on the phone is shown at once; only a new download fades in.
+          cachePolicy="memory-disk"
+          transition={{ duration: 180, skipOnCacheHit: "all" }}
           recyclingKey={String(story.id) + (src ?? "")}
           onError={() => setStage((n) => n + 1)}
           accessible={!!alt}
