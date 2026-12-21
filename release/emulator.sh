@@ -91,6 +91,35 @@ screens() { # screens <prefix>
   open donnaalxia://routine; snap "$1routine"
   open donnaalxia://saved; snap "$1saved"
 }
+# Ads: an emulator is a test device, so Google serves it marked test ads only.
+to_ad() { # to_ad <picture> [label]: scrolls down until an ad's label is on the upper half of the screen
+  local at
+  for step in $(seq 1 60); do
+    if at=$(find_text "${2:-פרסומת}") && [ "${at#* }" -lt 1300 ]; then sleep 1; snap "$1"; return 0; fi
+    adb shell input swipe 540 1700 540 1000 500; sleep 1
+  done
+  echo "::warning::Did not appear: $1"; snap "$1-missing"
+}
+ads_and_drawings() {
+# The drawings inside an article that comes with the app.
+open donnaalxia://article/42751; to_ad drawing "משיכות עיפרון עולות בתחילת הגבה, נוטות הצדה במרכז ומתקצרות לאורך הזנב"
+open donnaalxia://article/42751; to_ad ad-article
+for step in 1 2 3; do adb shell input swipe 540 1900 540 500 300; sleep 1; done
+to_ad ad-article-end
+open donnaalxia://magazine; to_ad ad-list
+adb logcat -d | grep -iE " Ads +:|UserMessagingPlatform|GoogleMobileAds" | tail -60 > screenshots/ads-log.txt || true
+}
+errors() { # the check fails if the app crashed or stopped responding
+  adb logcat -d > screenshots/logcat.txt
+  if grep -E "FATAL EXCEPTION|ANR in $app|ReactNativeJS.*(Error|Exception)" screenshots/logcat.txt; then
+    echo "The app reported an error"; exit 1
+  fi
+}
+# A -sample- tag looks only at how ads and drawings stand on the page, so it ends much sooner.
+case "${GITHUB_REF_NAME:-}" in *-sample-*)
+  adb shell cmd locale set-app-locales $app --user 0 --locales he-IL
+  ads_and_drawings; errors; exit 0 ;;
+esac
 # Most readers have a phone in Hebrew; the layout must be the same on a phone in English.
 screens en-
 adb shell cmd locale set-app-locales $app --user 0 --locales he-IL
@@ -123,23 +152,7 @@ sleep 3; snap touch-article-after
 adb shell input keyevent 4; sleep 3; snap touch-back
 open donnaalxia://saved; snap touch-saved-by-step
 tap "איך לצייר גבות בעיפרון שייראו טבעיות: שלב אחר שלב"; sleep 4; snap touch-article-resumed
-# Ads: an emulator is a test device, so Google serves it marked test ads only.
-to_ad() { # to_ad <picture> [label]: scrolls down until an ad's label is on the upper half of the screen
-  local at
-  for step in $(seq 1 60); do
-    if at=$(find_text "${2:-פרסומת}") && [ "${at#* }" -lt 1300 ]; then sleep 1; snap "$1"; return 0; fi
-    adb shell input swipe 540 1700 540 1000 500; sleep 1
-  done
-  echo "::warning::Did not appear: $1"; snap "$1-missing"
-}
-# A drawing inside an article, with words in the app's font.
-open donnaalxia://article/37119 12
-to_ad drawing "איור צד של פיקסי גאמין. הפוני מגיע מעט מעל הגבה, האוזן גלויה והעורף מסתיים בקו רך."
-open donnaalxia://article/42751; to_ad ad-article
-for step in 1 2 3; do adb shell input swipe 540 1900 540 500 300; sleep 1; done
-to_ad ad-article-end
-open donnaalxia://magazine; to_ad ad-list
-adb logcat -d | grep -iE " Ads +:|UserMessagingPlatform|GoogleMobileAds" | tail -60 > screenshots/ads-log.txt || true
+ads_and_drawings
 # Saved data survives a restart, and the app opens with no network.
 adb shell cmd connectivity airplane-mode enable; sleep 3
 open donnaalxia://magazine; snap offline-magazine
@@ -151,7 +164,4 @@ adb shell cmd uimode night yes; sleep 2; screens dark-
 adb shell cmd uimode night no
 adb shell settings put system font_scale 1.5; sleep 2; screens large-
 adb shell settings put system font_scale 1.0
-adb logcat -d > screenshots/logcat.txt
-if grep -E "FATAL EXCEPTION|ANR in $app|ReactNativeJS.*(Error|Exception)" screenshots/logcat.txt; then
-  echo "The app reported an error"; exit 1
-fi
+errors

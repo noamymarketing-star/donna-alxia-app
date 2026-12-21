@@ -175,11 +175,11 @@ ad_checks() { # ad_checks [prefix of the pictures]
     sleep 2; snap "${1:-}ad-${page%% *}"
   done
 }
-# A drawing inside an article, with words in the app's font.
+# The drawings inside an article that comes with the app.
 drawing_check() {
-  open_app donnaalxia://article/37119
+  open_app donnaalxia://article/42751
   for step in $(seq 1 40); do
-    find_label "איור צד של פיקסי גאמין. הפוני מגיע מעט מעל הגבה, האוזן גלויה והעורף מסתיים בקו רך." Image 700 >/dev/null && break
+    find_label "משיכות עיפרון עולות בתחילת הגבה, נוטות הצדה במרכז ומתקצרות לאורך הזנב" Image 700 >/dev/null && break
     idb ui swipe --udid "$device" --duration 0.5 200 640 200 330
     sleep 1
   done
