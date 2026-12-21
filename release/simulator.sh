@@ -86,10 +86,15 @@ shoot() { # shoot <file> <link>
 }
 mkdir -p screenshots
 dump=true
+# A -sample- tag looks only at how ads and drawings stand on the page, so it ends much sooner.
+sample=false
+case "${GITHUB_REF_NAME:-}" in *-sample-*) sample=true ;; esac
+if ! $sample; then
 shoot magazine donnaalxia://magazine
 shoot discover donnaalxia://discover
 shoot article donnaalxia://article/42751
 shoot routine donnaalxia://routine
+fi
 # Touch checks: the reader's own steps on a real iPhone, with an English keyboard. These pictures
 # are checked by eye before a release. The two key positions fit the 402x874 iPhone 17 Pro.
 globe="42 833"; letter_g="201 664"
@@ -158,7 +163,7 @@ touch_checks() {
   tap "הוספה לשגרה" Button 560; sleep 1; snap article-added
 }
 # Ads: the simulator is a test device, so Google serves it marked test ads only.
-ad_checks() {
+ad_checks() { # ad_checks [prefix of the pictures]
   local page
   for page in "article donnaalxia://article/42751" "list donnaalxia://magazine"; do
     open_app "${page#* }"
@@ -167,9 +172,29 @@ ad_checks() {
       idb ui swipe --udid "$device" --duration 0.5 200 640 200 330
       sleep 2
     done
-    sleep 2; snap "ad-${page%% *}"
+    sleep 2; snap "${1:-}ad-${page%% *}"
   done
 }
+# A drawing inside an article, with words in the app's font.
+drawing_check() {
+  open_app donnaalxia://article/37119
+  for step in $(seq 1 40); do
+    find_label "איור צד של פיקסי גאמין. הפוני מגיע מעט מעל הגבה, האוזן גלויה והעורף מסתיים בקו רך." Image 700 >/dev/null && break
+    idb ui swipe --udid "$device" --duration 0.5 200 640 200 330
+    sleep 1
+  done
+  sleep 1; snap drawing
+}
+if $ax; then drawing_check || echo "::warning::The drawing check stopped early"; fi
+if $sample; then
+  $ax || { echo "No touches on this machine"; exit 1; }
+  ad_checks || echo "::warning::The ad check stopped early"
+  xcrun simctl ui "$device" appearance dark
+  ad_checks dark- || echo "::warning::The dark ad check stopped early"
+  xcrun simctl ui "$device" appearance light
+  touch_checks || echo "::warning::A touch check stopped early"
+  exit 0
+fi
 if $ax; then touch_checks || echo "::warning::A touch check stopped early"; fi
 if $ax; then ad_checks || echo "::warning::The ad check stopped early"; fi
 sips -g pixelHeight -g pixelWidth screenshots/*.png

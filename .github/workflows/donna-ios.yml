@@ -28,7 +28,7 @@ jobs:
     needs: checks
     # Touch checks need an arm Mac. arm15 is a second pool for when macos-26 has no free machine.
     runs-on: ${{ startsWith(github.ref_name, 'donna-preview-arm-') && 'macos-26' || startsWith(github.ref_name, 'donna-preview-arm15-') && 'macos-15' || 'macos-26-intel' }}
-    timeout-minutes: 80
+    timeout-minutes: 120
     env:
       CI: '1'
       EXPO_NO_TELEMETRY: '1'

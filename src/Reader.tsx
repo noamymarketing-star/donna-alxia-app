@@ -24,8 +24,10 @@ import {
   Sun,
   Moon,
 } from "lucide-react-native";
+import { SvgXml } from "react-native-svg";
 import { covers } from "./covers";
 import {
+  Block,
   Library,
   Story,
   withSteps,
@@ -60,6 +62,58 @@ import {
   openURL,
 } from "./ui";
 import { nextStep, Update } from "./Routine";
+
+// A drawing from the article, on the same light paper as on the site: its dark lines must stay
+// visible when the phone is in dark mode.
+const paper = "#fcf7f3";
+function Drawing({ b, size }: { b: Block; size: number }) {
+  return (
+    <View
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={[b.text, ...(b.labels ?? [])].join(". ")}
+      style={{
+        backgroundColor: paper,
+        borderRadius: 14,
+        padding: 12,
+        gap: 8,
+        marginTop: 4,
+        marginBottom: 14,
+      }}
+    >
+      <View style={{ width: "100%", aspectRatio: b.ratio }}>
+        <SvgXml
+          xml={b.svg!}
+          width="100%"
+          height="100%"
+          fontFamily={type.fontFamily}
+          onError={() => {}}
+        />
+      </View>
+      {b.labels && (
+        <View style={{ flexDirection: "row" }}>
+          {b.labels.map((name, i) => (
+            <Text
+              key={i}
+              style={[
+                strong,
+                {
+                  flex: 1,
+                  textAlign: "center",
+                  color: "#392832",
+                  fontSize: size - 3,
+                  lineHeight: Math.round((size - 3) * 1.4),
+                },
+              ]}
+            >
+              {name}
+            </Text>
+          ))}
+        </View>
+      )}
+    </View>
+  );
+}
 
 export default function Reader({
   s,
@@ -282,6 +336,7 @@ export default function Reader({
                   }}
                 />
               );
+            if (b.kind === "drawing") return <Drawing key={i} b={b} size={size} />;
             if (b.kind === "title")
               return (
                 <React.Fragment key={i}>

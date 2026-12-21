@@ -54,9 +54,13 @@ export function topicIds(name: string) {
   return [...ids].sort((a, b) => a - b);
 }
 export type Block = {
-  kind: "title" | "para" | "item" | "table" | "photo";
+  kind: "title" | "para" | "item" | "table" | "photo" | "drawing";
   text: string;
   src?: string;
+  // A drawing from the article itself: its SVG, width / height, and the names under its parts.
+  svg?: string;
+  ratio?: number;
+  labels?: string[];
 };
 // Where an ad may stand inside an article: before the heading nearest to its middle, so it never
 // splits a thought, a list or a table. Short articles, and articles without a heading there, get none.
@@ -140,6 +144,35 @@ function photo(s?: string) {
     ? s
     : undefined;
 }
+// Only plain shapes and words are drawn. Anything else in an SVG (scripts, links, pictures from
+// elsewhere, style sheets) and small icons leave the drawing out.
+const shapes =
+  /^(svg|g|path|circle|ellipse|rect|line|polyline|polygon|text|tspan|defs|stop|linearGradient|radialGradient|clipPath)$/;
+export function drawing(source: string, label: string): Block | undefined {
+  // Words in a drawing use the app's own font.
+  const svg = source
+    .replace(/<!--[\s\S]*?-->|<(title|desc)\b[^>]*>[\s\S]*?<\/\1>/g, "")
+    .replace(/\sfont-family="[^"]*"/g, "");
+  const open = /^<svg\b[^>]*>/.exec(svg)?.[0];
+  const box = /\sviewBox="\s*[-\d.]+[\s,]+[-\d.]+[\s,]+([\d.]+)[\s,]+([\d.]+)\s*"/.exec(open ?? "");
+  const width = Number(box?.[1]),
+    height = Number(box?.[2]);
+  if (!open || !label || !(width >= 200) || !(height > 0) || svg.length > 40000) return;
+  if (!(width / height > 0.4 && width / height < 8) || !svg.endsWith("</svg>")) return;
+  if ([...svg.matchAll(/<([a-zA-Z][\w:-]*)/g)].some((m) => !shapes.test(m[1]))) return;
+  if (/\son\w+=|href=|url\((?!["']?#)/i.test(svg)) return;
+  // The page sizes the drawing itself; the app does it here.
+  const root = open.replace(
+    /\s(?:width|height|style|class|id|role|focusable|tabindex|direction|dir|xmlns(?::\w+)?|aria-[\w-]+)="[^"]*"/g,
+    "",
+  );
+  return {
+    kind: "drawing",
+    text: label,
+    svg: root + svg.slice(open.length),
+    ratio: Math.round((width / height) * 1000) / 1000,
+  };
+}
 export function story(raw: Post): Story | null {
   if (
     !Number.isInteger(raw?.id) ||
@@ -152,10 +185,22 @@ export function story(raw: Post): Story | null {
     return null;
   const title = clean(decodeHTML(raw.title.rendered.replace(/<[^>]+>/g, "")));
   const blocks: Block[] = [];
-  const root = parseDocument(raw.content.rendered);
+  const root = parseDocument(raw.content.rendered, {
+    withStartIndices: true,
+    withEndIndices: true,
+  });
   type Child = (typeof root.children)[number];
   const ignore =
     /^(script|style|iframe|noscript|nav|button|form|input|svg|audio|video|figcaption|template)$/;
+  const inline =
+    /^(a|abbr|b|bdi|bdo|br|cite|code|del|em|font|i|ins|mark|q|s|small|span|strong|sub|sup|time|u)$/;
+  // Words and links that stand side by side are one sentence, also when no <p> holds them.
+  const flows = (n: Child): boolean =>
+    n.type === "text" ||
+    n.type === "comment" ||
+    ("attribs" in n &&
+      (/^(script|style|noscript|template)$/.test(n.name) ||
+        (inline.test(n.name) && n.children.every(flows))));
   function plain(n: Child): string {
     if (n.type === "text") return n.data;
     if (!("attribs" in n) || ignore.test(n.name)) return "";
@@ -168,18 +213,47 @@ export function story(raw: Post): Story | null {
   let image = photo(og?.url);
   const thumb = photo(resized(image, og?.width, og?.height, 300, 300));
   const wide = photo(resized(image, og?.width, og?.height, 768));
+  function walkAll(nodes: Child[]) {
+    let words: string[] = [];
+    const end = () => {
+      const t = clean(words.join(""));
+      if (t) blocks.push({ kind: "para", text: t });
+      words = [];
+    };
+    for (const n of nodes) {
+      const element = "attribs" in n ? n : undefined;
+      if (element?.name === "br") end();
+      else if (!flows(n)) {
+        end();
+        walk(n);
+      } else if (element?.attribs["aria-hidden"] !== "true") words.push(plain(n));
+    }
+    end();
+  }
+  // The row of short names under a drawing, one under each of its parts.
+  function labels(n: Child) {
+    const last = blocks[blocks.length - 1];
+    if (!("attribs" in n) || last?.kind !== "drawing" || last.labels) return false;
+    if (!/display:\s*(flex|grid)/.test(n.attribs.style || "") || !n.children.every(flows)) return false;
+    const names = n.children.map(plain).map(clean).filter(Boolean);
+    if (names.length < 2 || names.length > 5 || names.some((name) => name.length > 40)) return false;
+    last.labels = names;
+    return true;
+  }
   function walk(n: Child) {
-    if (n.type === "text") {
-      const t = clean(n.data);
+    if (!("attribs" in n) || labels(n)) return;
+    if (n.name === "svg" && n.attribs["aria-hidden"] !== "true") {
+      const source = raw.content.rendered.slice(n.startIndex!, n.endIndex! + 1);
+      const art = drawing(source, clean(n.attribs["aria-label"] || ""));
+      if (art) blocks.push(art);
+      return;
+    }
+    if (n.name === "figcaption" && blocks[blocks.length - 1]?.kind === "drawing") {
+      const t = clean(n.children.map(plain).join(""));
       if (t) blocks.push({ kind: "para", text: t });
       return;
     }
-    if (
-      !("attribs" in n) ||
-      ignore.test(n.name) ||
-      n.attribs["aria-hidden"] === "true"
-    )
-      return;
+    if (ignore.test(n.name) || n.attribs["aria-hidden"] === "true") return;
     if (n.name === "img") {
       const src = photo(fromSrcset(n.attribs.srcset)) ?? photo(n.attribs.src);
       if (!image) image = src;
@@ -211,12 +285,22 @@ export function story(raw: Post): Story | null {
                 : "para";
         blocks.push({ kind, text: t });
       }
-      if (!t) n.children.forEach(walk);
+      if (!t) walkAll(n.children);
       return;
     }
-    n.children.forEach(walk);
+    // Guides inside an article write their headings as a large bold line.
+    const look = n.attribs.style || "";
+    const px = Number(/font-size:\s*([\d.]+)px/.exec(look)?.[1]);
+    if (n.name === "div" && px >= 19 && /font-weight:\s*(bold|[7-9]00)/.test(look) && n.children.every(flows)) {
+      const t = clean(plain(n));
+      if (t && t.length <= 120) {
+        blocks.push({ kind: "title", text: t });
+        return;
+      }
+    }
+    walkAll(n.children);
   }
-  root.children.forEach(walk);
+  walkAll(root.children);
   const words = blocks.reduce(
     (total, b) => total + b.text.split(/\s+/).length,
     0,

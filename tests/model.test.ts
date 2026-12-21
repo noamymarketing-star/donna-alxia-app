@@ -140,3 +140,51 @@ test("an ad stands before the heading nearest to the middle of a long article, o
   // Never between two headings that follow each other.
   assert.equal(adSpot([para, para, para, head, head, para, para, para]), 3);
 });
+const post = (html: string) =>
+  story({
+    id: 1,
+    title: { rendered: "כתבה" },
+    link: "https://blogs.donnaalxia.com/a/",
+    categories: [451],
+    date: "2026-12-01T10:00:00",
+    content: { rendered: html + "<p>" + "מילה ".repeat(30) + "</p>" },
+  })!.blocks;
+const art = (inside = '<path d="M0 0h9"/>', label = ' aria-label="קווים קצרים"') =>
+  `<svg role="img"${label} viewBox="0 0 340 118" width="340" height="118" style="margin:0 auto">${inside}</svg>`;
+test("A drawing in an article is kept with its description and the names under its parts", () => {
+  const blocks = post(
+    `<div><p>${art()}</p><div aria-hidden="true" style="display:flex"><span>משיכות</span><span>פס</span></div>` +
+      `<div>הסבר על <strong>הציור</strong> במשפט אחד.</div></div>`,
+  );
+  assert.equal(blocks[0].kind, "drawing");
+  assert.equal(blocks[0].text, "קווים קצרים");
+  assert.equal(blocks[0].svg, '<svg viewBox="0 0 340 118"><path d="M0 0h9"/></svg>');
+  assert.equal(blocks[0].ratio, 2.881);
+  assert.deepEqual(blocks[0].labels, ["משיכות", "פס"]);
+  assert.deepEqual(blocks[1], { kind: "para", text: "הסבר על הציור במשפט אחד." });
+  const figure = post(`<figure>${art()}<figcaption>הסבר מתחת</figcaption></figure>`);
+  assert.deepEqual(figure[1], { kind: "para", text: "הסבר מתחת" });
+});
+test("Only plain drawings are shown: no scripts, links, outside pictures, hidden art or icons", () => {
+  for (const bad of [
+    art("<script>x()</script>"),
+    art('<a href="https://example.com"><path d="M0 0"/></a>'),
+    art('<image href="https://example.com/a.png"/>'),
+    art('<path d="M0 0" onclick="x()"/>'),
+    art('<path fill="url(https://example.com/a)" d="M0 0"/>'),
+    art("<foreignObject><p>x</p></foreignObject>"),
+    art(undefined, ""),
+    art(undefined, ' aria-hidden="true" aria-label="קישוט"'),
+    '<svg aria-label="סמל" viewBox="0 0 24 24"><path d="M0 0"/></svg>',
+  ])
+    assert.ok(!post(bad).some((b) => b.kind === "drawing"), bad);
+  assert.ok(post(art('<g fill="url(#g1)"><path d="M0 0"/></g>'))[0].kind === "drawing");
+});
+test("Words, bold text and links side by side stay one sentence; a line break starts a new one", () => {
+  const blocks = post('<div>קראי <b>גם</b> <a href="/b/">את המדריך</a>.<br>שורה שנייה</div>');
+  assert.deepEqual(blocks.slice(0, 2).map((b) => b.text), ["קראי גם את המדריך.", "שורה שנייה"]);
+});
+test("The bundled brow guide has its two drawings", () => {
+  const guide = all.find((s) => s.id === 42751)!;
+  assert.equal(guide.blocks.filter((b) => b.kind === "drawing").length, 2);
+});
