@@ -19,7 +19,7 @@ npm run web
 
 גרסת 1.0.0 נבנתה עם JDK 21, Android SDK Platform 37.0, Build Tools 37.0.0, NDK 27.1.12297006 ו־CMake 3.22.1. ב־Windows כדאי לחלץ את הפרויקט בנתיב קצר כדי למנוע חריגה ממגבלת אורך הנתיב בכלי הבנייה. אחרי התקנת התלויות, הרצת `npx expo run:android` מאפשרת בדיקה מקומית עם אמולטור פעיל או מכשיר מחובר.
 
-לפני בניית עדכון לחנות יש להגדיל את `expo.android.versionCode` בקובץ `app.json`. קוד 1 כבר הועלה ל־Google Play. אלה פקודות הבנייה ב־PowerShell מתוך תיקיית המקור, אחרי הגדרת `ANDROID_HOME` ו־`JAVA_HOME`.
+לפני בניית עדכון לחנות יש להגדיל את `expo.android.versionCode` בקובץ `app.json`. קודים 1 ו־2 כבר הועלו ל־Google Play. אלה פקודות הבנייה ב־PowerShell מתוך תיקיית המקור, אחרי הגדרת `ANDROID_HOME` ו־`JAVA_HOME`.
 
 ```powershell
 npx expo prebuild --platform android --no-install
