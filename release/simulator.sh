@@ -155,9 +155,9 @@ touch_checks() {
     sleep 1
   done
   sleep 2; snap article-end
-  tap "הוספה לשגרה" Button; sleep 1; snap article-empty
+  tap "הוספה לשגרה" Button; snap article-empty
   tap "שלב מהכתבה" TextField; sleep 3; snap article-field
-  tap "הוספה לשגרה" Button 560; sleep 1; snap article-empty-keyboard
+  tap "הוספה לשגרה" Button 560; snap article-empty-keyboard
   sleep 3
   idb ui tap --udid "$device" $letter_g; sleep 2; snap article-typed
   tap "הוספה לשגרה" Button 560; sleep 1; snap article-added

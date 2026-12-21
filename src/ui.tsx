@@ -124,23 +124,35 @@ export const field: TextStyle = {
   paddingVertical: 11,
   backgroundColor: surface,
 };
-// The form stands at the end of its page. iOS has made room for the keyboard only when it reports
-// it as shown; a timer sometimes scrolled before that and left the button half covered. Android
-// makes room after that report, so there the page calls the returned function when its height changes.
+// The form stands at the end of its page, and the page can scroll to its end only after it has made
+// room for the keyboard. That happens at another moment on each phone: Android makes room after it
+// reports the keyboard, iOS while the keyboard slides in, on a slow iPhone also after the report.
+// So the page scrolls at the report, when its height changes (it calls the returned function), and
+// once more on iOS when the slide is over. A page already at its end does not move.
 export function useFormAboveKeyboard(
   scroll: React.RefObject<React.ComponentRef<typeof ScrollView> | null>,
   input: React.RefObject<React.ComponentRef<typeof TextInput> | null>,
 ) {
-  React.useEffect(() => {
+  const again = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const toEnd = () => {
+    if (input.current?.isFocused()) scroll.current?.scrollToEnd();
+  };
+  const show = () => {
+    toEnd();
     if (Platform.OS !== "ios") return;
-    const shown = Keyboard.addListener("keyboardDidShow", () => {
-      if (input.current?.isFocused()) scroll.current?.scrollToEnd();
-    });
-    return () => shown.remove();
+    clearTimeout(again.current);
+    again.current = setTimeout(toEnd, 400);
+  };
+  React.useEffect(() => {
+    const shown =
+      Platform.OS === "ios" ? Keyboard.addListener("keyboardDidShow", show) : undefined;
+    return () => {
+      shown?.remove();
+      clearTimeout(again.current);
+    };
   }, []);
   return () => {
-    if (Platform.OS === "android" && Keyboard.isVisible() && input.current?.isFocused())
-      scroll.current?.scrollToEnd();
+    if (Keyboard.isVisible()) show();
   };
 }
 /** Both phones lay the app out under the keyboard, so a page with a field makes room itself. */
