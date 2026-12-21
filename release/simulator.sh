@@ -25,7 +25,7 @@ if [ "$(uname -m)" = x86_64 ]; then
   export PATH="$(dirname "${companion:-/none}"):$HOME/.local/bin:$(python3 -c 'import site; print(site.USER_BASE)')/bin:$PATH"
   # That idb expects Python to open an event loop by itself, which Python 3.14 no longer does.
   if [ -n "$companion" ] && command -v idb >/dev/null; then
-    python=$(head -1 "$(command -v idb)" | sed 's/^#!//')
+    python=$(head -1 "$(command -v idb)" | sed -E 's/^#! *//; s/ .*//')
     printf '#!/usr/bin/env bash\nexec "%s" -c "import asyncio,sys; asyncio.set_event_loop(asyncio.new_event_loop()); from idb.cli.main import main; sys.exit(main())" "$@"\n' \
       "$python" > "$RUNNER_TEMP/idb/idb"
     chmod +x "$RUNNER_TEMP/idb/idb"
@@ -51,6 +51,12 @@ ditto "$derived/Build/Products/Release-iphonesimulator/DonnaAlxia.app" "$built"
 fi
 xcrun simctl bootstatus "$device" -b
 trap 'xcrun simctl shutdown "$device" || true' EXIT
+# Say at once when idb cannot reach the simulator, instead of failing at every touch.
+if $ax && ! idb ui describe-all --udid "$device" --json > /dev/null 2> screenshots-idb.err; then
+  sleep 10
+  idb ui describe-all --udid "$device" --json > /dev/null 2> screenshots-idb.err || {
+    ax=false; echo "::warning::No touch checks: $(tail -1 screenshots-idb.err)"; }
+fi
 xcrun simctl install "$device" "$built"
 xcrun simctl status_bar "$device" override --time '9:41' --batteryState charged --batteryLevel 100 || true
 bundle=com.donnaalxia.magazine
