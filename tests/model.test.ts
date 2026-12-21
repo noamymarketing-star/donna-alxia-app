@@ -5,6 +5,8 @@ import {
   address,
   articleAt,
   fetchStory,
+  placeOf,
+  offsetOf,
   Story,
   story,
   fetchFeed,
@@ -255,4 +257,19 @@ test("The bundled articles hold no space before a comma, and their links and row
       for (const l of b.links ?? []) assert.ok(l.at < l.to && l.to <= b.text.length && address(l.url));
       if (b.kind === "table") assert.ok(b.cells!.some((c) => c.text));
     }
+});
+test("The place in an article is the same paragraph with ads, without them and with only one", () => {
+  // The same page: 6000 of text and two ads of 300, one at 2500 and one near the end.
+  const none = [{ y: 2500, height: 0 }, { y: 5400, height: 0 }];
+  const both = [{ y: 2500, height: 300 }, { y: 5700, height: 300 }];
+  const last = [{ y: 2500, height: 0 }, { y: 5400, height: 300 }];
+  for (const text of [0, 700, 2499, 2600, 5000, 5300]) {
+    const withAds = text + (text > 2500 ? 300 : 0);
+    const place = placeOf(withAds, 5600, both);
+    assert.ok(Math.abs(offsetOf(place, 5000 + 0, none) - Math.min(5000, text)) < 0.01, String(text));
+    assert.ok(Math.abs(offsetOf(place, 5300, last) - Math.min(5000, text)) < 0.01, String(text));
+    if (text <= 5000) assert.ok(Math.abs(offsetOf(place, 5600, both) - withAds) < 0.01, String(text));
+  }
+  assert.equal(placeOf(5600, 5600, both), 1);
+  assert.equal(placeOf(50, 0, []), 0);
 });

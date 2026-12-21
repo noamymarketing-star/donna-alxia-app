@@ -38,6 +38,9 @@ import {
   Part,
   partNames,
   adSpot,
+  Box,
+  placeOf,
+  offsetOf,
 } from "./model";
 import { Ad, useAdScroll } from "./ads";
 import {
@@ -308,10 +311,21 @@ export default function Reader({
   const [progress, setProgress] = useState(at ?? (lib.progress[s.id] || 0));
   const restore = useRef(at === undefined && progress >= 0.97 ? 0 : progress);
   const bounds = useRef({ height: 0, content: 0 });
+  const adBoxes = useRef<Record<string, Box>>({});
+  const adBox = (place: "article" | "articleEnd") => (
+    <View
+      style={column}
+      onLayout={({ nativeEvent: { layout } }) => {
+        adBoxes.current[place] = { y: layout.y, height: layout.height };
+      }}
+    >
+      <Ad place={place} scroll={ads} />
+    </View>
+  );
   function resume() {
     const { content, height } = bounds.current;
     if (content <= height || !height || !restore.current) return;
-    const y = restore.current * (content - height);
+    const y = offsetOf(restore.current, content - height, Object.values(adBoxes.current));
     restore.current = 0;
     requestAnimationFrame(() =>
       scroll.current?.scrollTo({ y, animated: false }),
@@ -320,10 +334,8 @@ export default function Reader({
   function record({ nativeEvent: e }: NativeSyntheticEvent<NativeScrollEvent>) {
     ads.moved();
     const total = e.contentSize.height - e.layoutMeasurement.height;
-    if (total > 0 && !restore.current) {
-      const f = Math.min(1, Math.max(0, e.contentOffset.y / total));
-      setProgress(f);
-    }
+    if (total > 0 && !restore.current)
+      setProgress(placeOf(e.contentOffset.y, total, Object.values(adBoxes.current)));
   }
   function keep(f: number) {
     update((l) =>
@@ -451,6 +463,9 @@ export default function Reader({
       <ScrollView
         ref={scroll}
         onScroll={record}
+        // Scroll reports are spaced out; these two make sure of the place where it stopped.
+        onScrollEndDrag={record}
+        onMomentumScrollEnd={record}
         scrollEventThrottle={120}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
@@ -496,11 +511,7 @@ export default function Reader({
         {/* Each part stands directly in the page: that is how the page knows which one is on top. */}
         {s.blocks.map((b, i) => (
           <React.Fragment key={i}>
-            {i === spot && (
-              <View style={column}>
-                <Ad place="article" scroll={ads} />
-              </View>
-            )}
+            {i === spot && adBox("article")}
             <View style={column}>
               <Piece b={b} s={s} size={size} follow={follow} />
             </View>
@@ -519,7 +530,9 @@ export default function Reader({
             <ExternalLink color={wine} size={17} />
             <Text style={[strong, { color: wine }]}>לכתבה המקורית באתר</Text>
           </Tap>
-          <Ad place="articleEnd" scroll={ads} />
+        </View>
+        {adBox("articleEnd")}
+        <View style={column}>
           <View
             style={{
               marginTop: 19,

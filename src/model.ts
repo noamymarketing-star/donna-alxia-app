@@ -85,6 +85,20 @@ export function adSpot(blocks: Block[]): number {
   });
   return best;
 }
+// How far the reader is in an article, from 0 to 1, without counting the ads. An ad may be there on
+// one visit and missing on the next, so a place that counted it would lead to another paragraph.
+// `room` is the height that can be scrolled, `ads` are the places the ads take on the page.
+export type Box = { y: number; height: number };
+export function placeOf(offset: number, room: number, ads: Box[]) {
+  const all = ads.reduce((sum, a) => sum + a.height, 0);
+  const above = ads.reduce((sum, a) => sum + Math.min(a.height, Math.max(0, offset - a.y)), 0);
+  return room > all ? Math.min(1, Math.max(0, (offset - above) / (room - all))) : 0;
+}
+export function offsetOf(place: number, room: number, ads: Box[]) {
+  let y = place * (room - ads.reduce((sum, a) => sum + a.height, 0));
+  for (const a of [...ads].sort((a, b) => a.y - b.y)) if (a.height && a.y < y) y += a.height;
+  return Math.max(0, Math.min(room, y));
+}
 export type Story = {
   id: number;
   title: string;
