@@ -3,7 +3,7 @@
     "name": "Donna Alxia",
     "slug": "donna-alxia",
     "scheme": "donnaalxia",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "platforms": [
       "ios",
       "android",
@@ -14,7 +14,7 @@
     "icon": "./assets/icon.png",
     "android": {
       "package": "com.donnaalxia.magazine",
-      "versionCode": 2,
+      "versionCode": 3,
       "allowBackup": false,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive.png",
@@ -62,6 +62,7 @@
     },
     "plugins": [
       "./release/android-config.cjs",
+      "./release/ads-config.cjs",
       "expo-font",
       [
         "expo-splash-screen",

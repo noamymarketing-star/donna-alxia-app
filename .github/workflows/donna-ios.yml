@@ -21,6 +21,8 @@ jobs:
           cache: npm
       - run: npm ci --no-audit
       - run: npm run check && npm test
+      - if: startsWith(github.ref_name, 'donna-testflight-')
+        run: node release/ads-ready.mjs
       - run: npx expo export -p ios
   iphone:
     needs: checks

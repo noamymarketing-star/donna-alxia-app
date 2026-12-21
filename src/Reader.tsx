@@ -32,7 +32,9 @@ import {
   toggleSaved,
   Part,
   partNames,
+  adSpot,
 } from "./model";
+import { Ad, useAdScroll } from "./ads";
 import {
   Actions,
   Save,
@@ -81,6 +83,8 @@ export default function Reader({
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   const showForm = useFormAboveKeyboard(scroll, input);
   const insets = useSafeAreaInsets();
+  const ads = useAdScroll();
+  const spot = React.useMemo(() => adSpot(s.blocks), [s]);
   const [progress, setProgress] = useState(lib.progress[s.id] || 0);
   const restore = useRef(progress >= 0.97 ? 0 : progress);
   const bounds = useRef({ height: 0, content: 0 });
@@ -94,6 +98,7 @@ export default function Reader({
     );
   }
   function record({ nativeEvent: e }: NativeSyntheticEvent<NativeScrollEvent>) {
+    ads.moved();
     const total = e.contentSize.height - e.layoutMeasurement.height;
     if (total > 0 && !restore.current) {
       const f = Math.min(1, Math.max(0, e.contentOffset.y / total));
@@ -279,22 +284,24 @@ export default function Reader({
               );
             if (b.kind === "title")
               return (
-                <Text
-                  key={i}
-                  accessibilityRole="header"
-                  selectable
-                  style={[
-                    title,
-                    {
-                      fontSize: size + 7,
-                      lineHeight: size + 14,
-                      marginTop: 14,
-                      marginBottom: 9,
-                    },
-                  ]}
-                >
-                  {b.text}
-                </Text>
+                <React.Fragment key={i}>
+                  {i === spot && <Ad place="article" scroll={ads} />}
+                  <Text
+                    accessibilityRole="header"
+                    selectable
+                    style={[
+                      title,
+                      {
+                        fontSize: size + 7,
+                        lineHeight: size + 14,
+                        marginTop: 14,
+                        marginBottom: 9,
+                      },
+                    ]}
+                  >
+                    {b.text}
+                  </Text>
+                </React.Fragment>
               );
             return (
               <Text
@@ -332,6 +339,7 @@ export default function Reader({
             <ExternalLink color={wine} size={17} />
             <Text style={[strong, { color: wine }]}>לכתבה המקורית באתר</Text>
           </Tap>
+          <Ad place="articleEnd" scroll={ads} />
           <View
             style={{
               marginTop: 19,

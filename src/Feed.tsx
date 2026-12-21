@@ -12,6 +12,7 @@ import {
 import { Search, X, ArrowLeft, RefreshCw } from "lucide-react-native";
 import { Story, fetchFeed, unique, filterStories, topics } from "./model";
 import { cachedHome, rememberHome } from "./store";
+import { Ad, useAdScroll } from "./ads";
 import {
   Actions,
   Bar,
@@ -91,6 +92,7 @@ export default function Feed({
   const [limit, setLimit] = useState(15);
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const loaded = useRef(0);
+  const ads = useAdScroll();
   const pageRef = useRef(page);
   pageRef.current = page;
   const browse = !home && !topic && !q;
@@ -246,6 +248,8 @@ export default function Feed({
       )}
       <ScrollView
         ref={scroll}
+        onScroll={ads.moved}
+        scrollEventThrottle={200}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: 40 }}
@@ -376,8 +380,12 @@ export default function Feed({
                 }
               />
             )}
-            {list.slice(0, limit).map((s) => (
-              <Row key={s.id} s={s} a={a} />
+            {list.slice(0, limit).map((s, i) => (
+              <React.Fragment key={s.id}>
+                {/* One ad, after the first screen of articles. Search results have none. */}
+                {i === (home ? 5 : 8) && !q && <Ad place="list" scroll={ads} />}
+                <Row s={s} a={a} />
+              </React.Fragment>
             ))}
             {!stories.length && !isBusy && (
               <Blank

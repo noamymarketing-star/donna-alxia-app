@@ -58,6 +58,24 @@ export type Block = {
   text: string;
   src?: string;
 };
+// Where an ad may stand inside an article: before the heading nearest to its middle, so it never
+// splits a thought, a list or a table. Short articles, and articles without a heading there, get none.
+export function adSpot(blocks: Block[]): number {
+  const total = blocks.reduce((sum, b) => sum + b.text.length, 0);
+  if (total < 2000) return -1;
+  let best = -1,
+    distance = 0.2,
+    before = 0;
+  blocks.forEach((b, i) => {
+    const away = Math.abs(before / total - 0.5);
+    if (b.kind === "title" && blocks[i - 1]?.kind !== "title" && away < distance) {
+      best = i;
+      distance = away;
+    }
+    before += b.text.length;
+  });
+  return best;
+}
 export type Story = {
   id: number;
   title: string;

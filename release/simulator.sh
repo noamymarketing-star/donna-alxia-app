@@ -16,7 +16,15 @@ echo "Using simulator $device"
 # idb dumps the accessibility tree the way VoiceOver sees it. Optional: without it the
 # screenshots still run.
 ax=false
-if brew tap facebook/fb >/dev/null 2>&1 && brew install facebook/fb/idb-companion >/dev/null 2>&1 \
+if [ "$(uname -m)" = x86_64 ]; then
+  # Current idb is built for arm Macs only; this older one also runs on the Intel machines.
+  mkdir -p "$RUNNER_TEMP/idb" && curl -fsSL https://github.com/facebook/idb/releases/download/v1.1.8/idb-companion.universal.tar.gz \
+    | tar xz -C "$RUNNER_TEMP/idb" || true
+  companion=$(find "$RUNNER_TEMP/idb" -type f -name idb_companion | head -1)
+  { pipx install fb-idb==1.1.7 || python3 -m pip install --user --break-system-packages fb-idb==1.1.7; } >/dev/null 2>&1 || true
+  export PATH="$(dirname "${companion:-/none}"):$HOME/.local/bin:$(python3 -c 'import site; print(site.USER_BASE)')/bin:$PATH"
+  if [ -n "$companion" ] && command -v idb >/dev/null; then ax=true; fi
+elif brew tap facebook/fb >/dev/null 2>&1 && brew install facebook/fb/idb-companion >/dev/null 2>&1 \
   && { pipx install fb-idb >/dev/null 2>&1 || python3 -m pip install --user --break-system-packages fb-idb >/dev/null 2>&1; }; then
   export PATH="$HOME/.local/bin:$(python3 -c 'import site; print(site.USER_BASE)')/bin:$PATH"
   command -v idb >/dev/null && ax=true
@@ -129,7 +137,21 @@ touch_checks() {
   idb ui tap --udid "$device" $letter_g; sleep 2; snap article-typed
   tap "הוספה לשגרה" Button 560; sleep 1; snap article-added
 }
+# Ads: the simulator is a test device, so Google serves it marked test ads only.
+ad_checks() {
+  local page
+  for page in "article donnaalxia://article/42751" "list donnaalxia://magazine"; do
+    open_app "${page#* }"
+    for step in $(seq 1 60); do
+      find_label "פרסומת" StaticText 560 >/dev/null && break
+      idb ui swipe --udid "$device" --duration 0.5 200 640 200 330
+      sleep 2
+    done
+    sleep 2; snap "ad-${page%% *}"
+  done
+}
 if $ax; then touch_checks || echo "::warning::A touch check stopped early"; fi
+if $ax; then ad_checks || echo "::warning::The ad check stopped early"; fi
 sips -g pixelHeight -g pixelWidth screenshots/*.png
 # Each screen must differ from the others; identical files mean a screen did not open.
 test "$(shasum screenshots/magazine.png screenshots/discover.png screenshots/article.png screenshots/routine.png | awk '{print $1}' | sort -u | wc -l)" -eq 4

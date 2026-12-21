@@ -36,7 +36,7 @@ jobs:
           path: |
             android/app/build/outputs
             android/app/debug.keystore
-          key: donna-android-${{ hashFiles('App.tsx', 'index.ts', 'app.json', 'package-lock.json', 'src/**', 'assets/**', 'release/android-config.cjs') }}
+          key: donna-android-${{ hashFiles('App.tsx', 'index.ts', 'app.json', 'package-lock.json', 'src/**', 'assets/**', 'release/*.cjs') }}
       - name: Build the store bundle and a test package from the same source
         if: steps.built.outputs.cache-hit != 'true'
         run: |

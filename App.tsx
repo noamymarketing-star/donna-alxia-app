@@ -62,6 +62,7 @@ import Feed from "./src/Feed";
 import { Routine, Update } from "./src/Routine";
 import Reader from "./src/Reader";
 import { restore, refreshIndex } from "./src/store";
+import { useAdChoices } from "./src/ads";
 
 const KEY = "donna.library.v1";
 const tabs = [
@@ -77,6 +78,10 @@ const links = [
   ["מדיניות המערכת", "/editorial-policy/"],
   ["גילוי נאות", "/disclosure/"],
 ];
+function AdChoices() {
+  const choose = useAdChoices();
+  return choose ? <CTA label="הגדרות פרסום" ghost action={choose} /> : null;
+}
 export default function App() {
   const [fonts, error] = useFonts({
     Heebo: Heebo_400Regular,
@@ -463,7 +468,13 @@ function Magazine() {
             <Text style={strong}>פרטיות באפליקציה</Text>
             <Text style={type}>
               השגרה, הסימונים, גודל הכתב והכתבות ששמרת נשמרים במכשיר. אין צורך
-              בהרשמה. האפליקציה אינה כוללת פרסומות מותאמות או כלי מעקב.
+              בהרשמה.
+            </Text>
+            <Text style={type}>
+              הקריאה באפליקציה בחינם, והיא מציגה פרסומות של Google. הפרסומות
+              אינן מותאמות אישית. כדי להציג ולמדוד אותן Google מקבלת פרטים
+              טכניים כמו כתובת רשת, סוג המכשיר ופעולות על הפרסומת. השגרה
+              והכתבות ששמרת אינן נמסרות לה.
             </Text>
             <Text style={type}>
               מילות החיפוש נשארות במכשיר. כדי להציג תוצאות ועדכונים, האפליקציה
@@ -477,6 +488,7 @@ function Magazine() {
               את השגרות ואת היסטוריית הקריאה. לפניות בנושאי פרטיות אפשר לכתוב
               ל־Info@donnaalxia.com.
             </Text>
+            <AdChoices />
             {links.map(([label, path]) => (
               <Tap
                 key={path}
@@ -519,7 +531,7 @@ function Magazine() {
               />
             )}
             <Text style={[small, { textAlign: "center" }]}>
-              Donna Alxia · 1.0.0
+              Donna Alxia · 1.1.0
             </Text>
           </ScrollView>
         </View>

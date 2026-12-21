@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import {
+import { adSpot,
   Story,
   story,
   fetchFeed,
@@ -126,4 +126,17 @@ test("WordPress parser rejects foreign links and protected content, excludes scr
     story({ ...input, content: { ...input.content, protected: true } }),
     null,
   );
+});
+test("an ad stands before the heading nearest to the middle of a long article, or nowhere", () => {
+  const para = { kind: "para" as const, text: "א".repeat(500) };
+  const head = { kind: "title" as const, text: "כותרת" };
+  // Short articles have no ad inside.
+  assert.equal(adSpot([para, head, para]), -1);
+  assert.equal(adSpot([]), -1);
+  // The third heading (index 6) is the nearest to the middle.
+  assert.equal(adSpot([para, para, head, para, head, para, head, para, head, para, para, para]), 6);
+  // A heading only at the start or the end is too far from the middle.
+  assert.equal(adSpot([head, para, para, para, para, para]), -1);
+  // Never between two headings that follow each other.
+  assert.equal(adSpot([para, para, para, head, head, para, para, para]), 3);
 });
