@@ -29,6 +29,9 @@ jobs:
           java-version: '21'
       - run: npm ci --no-audit --include=dev
       - run: npm run check && npm test
+      # donna-android-sample-*: a check of how ads look, never for the store.
+      - if: startsWith(github.ref_name, 'donna-android-sample-')
+        run: node release/ads-sample.mjs
       # The same source is not built twice: a repeated emulator check reuses the finished build.
       - id: built
         uses: actions/cache/restore@v4
@@ -53,6 +56,7 @@ jobs:
           key: ${{ steps.built.outputs.cache-primary-key }}
       # The bundle is unsigned: the owner's upload key never leaves the owner's computer.
       - name: Keep the unsigned bundle
+        if: "!startsWith(github.ref_name, 'donna-android-sample-')"
         uses: actions/upload-artifact@v4
         with:
           name: Donna-Android-unsigned

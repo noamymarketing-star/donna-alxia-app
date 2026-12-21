@@ -29,8 +29,9 @@ adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell settings put secure show_ime_with_hard_keyboard 1
 # On a slow machine the emulator's own home screen can stop responding, and its message covers
-# the app. Messages are hidden; the end of this script still fails if our app stops responding.
+# the app. The app does not need that home screen, so it is switched off.
 adb shell settings put global hide_error_dialogs 1
+adb shell pm disable-user --user 0 com.google.android.apps.nexuslauncher || true
 # The development certificate signs this test package only.
 signer=$(ls -d "$sdk"/build-tools/* | sort -V | tail -1)/apksigner
 "$signer" sign --ks android/app/debug.keystore --ks-pass pass:android --out test.apk \
@@ -42,6 +43,7 @@ open() { # open <link>: a cold start on that screen
   adb shell am force-stop $app
   adb shell am start -W -a android.intent.action.VIEW -d "$1" $app >/dev/null
   sleep "${2:-8}"
+  clear_message
   adb shell pidof $app >/dev/null || { echo "The app is not running after $1"; return 1; }
 }
 find_text() { # find_text <label> [class]: the center of the element with that text or description
@@ -59,6 +61,19 @@ for n in root.iter("node"):
         if c>a and d-b>20: print((a+c)//2,(b+d)//2); break
 else: sys.exit(1)
 PY
+}
+clear_message() { # closes a system message that covers the app; stops the check if it stays
+  local message at
+  for try in 1 2 3 4 5; do
+    message=$(adb shell dumpsys window windows | grep -oE "Application (Not Responding|Error): [A-Za-z0-9._]+" | head -1 || true)
+    [ -n "$message" ] || return 0
+    echo "On screen: $message"
+    case "$message" in *"$app"*) return 1 ;; esac
+    if at=$(find_text "Close app"); then adb shell input tap $at; fi
+    sleep 3
+  done
+  echo "A system message still covers the app"
+  return 1
 }
 tap() {
   local at
