@@ -32,6 +32,7 @@ import {
   strong,
   small,
   field,
+  useFormAboveKeyboard,
   row,
   spread,
   center,
@@ -81,6 +82,7 @@ export function Routine({
   const [pending, ask] = useState("");
   const input = React.useRef<React.ComponentRef<typeof TextInput>>(null);
   const scroll = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
+  useFormAboveKeyboard(scroll, input);
   useEffect(() => {
     const refresh = () => setDate(new Date());
     const timer = setInterval(refresh, 30000);
@@ -395,10 +397,6 @@ export function Routine({
               onChangeText={setName}
               returnKeyType="done"
               onSubmitEditing={commit}
-              onFocus={() => {
-                if (Platform.OS === "ios")
-                  setTimeout(() => scroll.current?.scrollToEnd(), 280);
-              }}
             />
             <Icon
               name={target ? Check : Plus}

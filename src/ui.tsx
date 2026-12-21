@@ -8,6 +8,8 @@ import {
   ViewStyle,
   Linking,
   ScrollView,
+  TextInput,
+  Keyboard,
   useWindowDimensions,
   useColorScheme,
   Platform,
@@ -119,6 +121,20 @@ export const field: TextStyle = {
   paddingVertical: 11,
   backgroundColor: surface,
 };
+// The form stands at the end of its page. iOS has made room for the keyboard only when it reports
+// it as shown; a timer sometimes scrolled before that and left the button half covered.
+export function useFormAboveKeyboard(
+  scroll: React.RefObject<React.ComponentRef<typeof ScrollView> | null>,
+  input: React.RefObject<React.ComponentRef<typeof TextInput> | null>,
+) {
+  React.useEffect(() => {
+    if (Platform.OS !== "ios") return;
+    const shown = Keyboard.addListener("keyboardDidShow", () => {
+      if (input.current?.isFocused()) scroll.current?.scrollToEnd();
+    });
+    return () => shown.remove();
+  }, []);
+}
 export const pressed = ({ pressed }: { pressed: boolean }) => ({
   opacity: pressed ? 0.64 : 1,
 });

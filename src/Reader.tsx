@@ -44,6 +44,7 @@ import {
   strong,
   small,
   field,
+  useFormAboveKeyboard,
   row,
   spread,
   ink,
@@ -75,6 +76,8 @@ export default function Reader({
   const [draft, setDraft] = useState("");
   const [part, choose] = useState<Part>(0);
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const input = useRef<React.ComponentRef<typeof TextInput>>(null);
+  useFormAboveKeyboard(scroll, input);
   const [progress, setProgress] = useState(lib.progress[s.id] || 0);
   const restore = useRef(progress >= 0.97 ? 0 : progress);
   const bounds = useRef({ height: 0, content: 0 });
@@ -338,6 +341,7 @@ export default function Reader({
               הוסיפי שלב קצר. הכתבה תישמר לצדו כדי שתוכלי לחזור אליה.
             </Text>
             <TextInput
+              ref={input}
               accessibilityLabel="שלב מהכתבה"
               style={field}
               placeholder="שם השלב"
@@ -345,10 +349,6 @@ export default function Reader({
               value={draft}
               onChangeText={setDraft}
               maxLength={80}
-              onFocus={() => {
-                if (Platform.OS === "ios")
-                  setTimeout(() => scroll.current?.scrollToEnd(), 270);
-              }}
             />
             <View style={row}>
               {partNames.map((name, i) => {

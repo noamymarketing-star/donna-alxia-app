@@ -62,8 +62,11 @@ shoot magazine donnaalxia://magazine
 shoot discover donnaalxia://discover
 shoot article donnaalxia://article/42751
 shoot routine donnaalxia://routine
-# Touch checks, with the simulator's English keyboard: the reader's own steps on a real iPhone.
-# These pictures are checked by eye before a release.
+# Touch checks: the reader's own steps on a real iPhone, with an English keyboard. These pictures
+# are checked by eye before a release. The two key positions fit the 402x874 iPhone 17 Pro.
+globe="42 833"; letter_g="201 664"
+xcrun simctl spawn "$device" defaults write com.apple.keyboard.preferences \
+  DidShowContinuousPathIntroduction -bool true || true
 find_label() { # find_label <label> <type> <lowest y allowed>: prints the center of the element
   idb ui describe-all --udid "$device" --json 2>/dev/null | python3 -c '
 import json,sys
@@ -102,6 +105,7 @@ touch_checks() {
   # An empty focused field keeps its cursor and placeholder on the right.
   open_app donnaalxia://magazine
   tap "חיפוש" Button; sleep 4; snap search-focus
+  idb ui tap --udid "$device" $globe; sleep 2; snap search-english
   open_app donnaalxia://routine
   tap "שם השלב" TextField; sleep 4; snap routine-field
   # Adding a step from an article: the message must not hide behind the keyboard.
@@ -115,7 +119,8 @@ touch_checks() {
   tap "הוספה לשגרה" Button; sleep 1; snap article-empty
   tap "שלב מהכתבה" TextField; sleep 3; snap article-field
   tap "הוספה לשגרה" Button 560; sleep 1; snap article-empty-keyboard
-  idb ui text --udid "$device" "G"; sleep 2; snap article-typed
+  sleep 3
+  idb ui tap --udid "$device" $letter_g; sleep 2; snap article-typed
   tap "הוספה לשגרה" Button 560; sleep 1; snap article-added
 }
 if $ax; then touch_checks || echo "::warning::A touch check stopped early"; fi
