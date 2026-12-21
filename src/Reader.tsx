@@ -46,6 +46,7 @@ import {
   small,
   field,
   useFormAboveKeyboard,
+  keyboardRoom,
   row,
   spread,
   ink,
@@ -78,7 +79,7 @@ export default function Reader({
   const [part, choose] = useState<Part>(0);
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
-  useFormAboveKeyboard(scroll, input);
+  const showForm = useFormAboveKeyboard(scroll, input);
   const insets = useSafeAreaInsets();
   const [progress, setProgress] = useState(lib.progress[s.id] || 0);
   const restore = useRef(progress >= 0.97 ? 0 : progress);
@@ -166,7 +167,7 @@ export default function Reader({
   return (
     <KeyboardAvoidingView
       style={{ flex: 1 }}
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      behavior={keyboardRoom}
       // The keyboard's position is measured from the top of the screen, this view's from below
       // the status bar.
       keyboardVerticalOffset={insets.top}
@@ -227,6 +228,7 @@ export default function Reader({
         onLayout={(e) => {
           bounds.current.height = e.nativeEvent.layout.height;
           resume();
+          showForm();
         }}
         onContentSizeChange={(_, h) => {
           bounds.current.content = h;

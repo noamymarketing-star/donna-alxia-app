@@ -125,7 +125,8 @@ export const field: TextStyle = {
   backgroundColor: surface,
 };
 // The form stands at the end of its page. iOS has made room for the keyboard only when it reports
-// it as shown; a timer sometimes scrolled before that and left the button half covered.
+// it as shown; a timer sometimes scrolled before that and left the button half covered. Android
+// makes room after that report, so there the page calls the returned function when its height changes.
 export function useFormAboveKeyboard(
   scroll: React.RefObject<React.ComponentRef<typeof ScrollView> | null>,
   input: React.RefObject<React.ComponentRef<typeof TextInput> | null>,
@@ -137,7 +138,13 @@ export function useFormAboveKeyboard(
     });
     return () => shown.remove();
   }, []);
+  return () => {
+    if (Platform.OS === "android" && Keyboard.isVisible() && input.current?.isFocused())
+      scroll.current?.scrollToEnd();
+  };
 }
+/** Both phones lay the app out under the keyboard, so a page with a field makes room itself. */
+export const keyboardRoom = Platform.OS === "web" ? undefined : ("padding" as const);
 export const pressed = ({ pressed }: { pressed: boolean }) => ({
   opacity: pressed ? 0.64 : 1,
 });
@@ -302,9 +309,11 @@ export function Chips({
   // Offsets and chip positions are both counted from the left edge, in either layout direction.
   const spots = React.useRef<Record<string, { x: number; width: number }>>({});
   const widths = React.useRef({ view: 0, content: 0 });
+  const chosen = React.useRef(value);
+  chosen.current = value;
   // Brings the chosen topic to the middle of the bar, or as near as the bar's ends allow.
   const reveal = (animated: boolean) => {
-    const spot = spots.current[value];
+    const spot = spots.current[chosen.current];
     const { view, content } = widths.current;
     if (!spot || !view || !content) return;
     const x = spot.x + spot.width / 2 - view / 2;
@@ -312,6 +321,13 @@ export function Chips({
       x: Math.max(0, Math.min(x, content - view)),
       animated,
     });
+  };
+  // Android reports sizes before the bar is on screen, and when a right-to-left bar appears it
+  // jumps back to its right end. Two frames later it is in place and the position holds.
+  const settle = () => {
+    reveal(false);
+    if (Platform.OS === "android")
+      requestAnimationFrame(() => requestAnimationFrame(() => reveal(false)));
   };
   React.useEffect(() => reveal(true), [value]);
   return (
@@ -324,11 +340,11 @@ export function Chips({
         style={{ flexGrow: 0 }}
         onLayout={(e) => {
           widths.current.view = e.nativeEvent.layout.width;
-          reveal(false);
+          settle();
         }}
         onContentSizeChange={(width) => {
           widths.current.content = width;
-          reveal(false);
+          settle();
         }}
         contentContainerStyle={{
           alignItems: "center",
@@ -343,7 +359,7 @@ export function Chips({
             onLayout={(e) => {
               const { x, width } = e.nativeEvent.layout;
               spots.current[t] = { x, width };
-              if (t === value) reveal(false);
+              if (t === value) settle();
             }}
           >
             <Tap

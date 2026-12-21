@@ -5,7 +5,6 @@ import {
   TextInput,
   ScrollView,
   KeyboardAvoidingView,
-  Platform,
   AppState,
   Keyboard,
 } from "react-native";
@@ -34,6 +33,7 @@ import {
   small,
   field,
   useFormAboveKeyboard,
+  keyboardRoom,
   row,
   spread,
   center,
@@ -83,7 +83,7 @@ export function Routine({
   const [pending, ask] = useState("");
   const input = React.useRef<React.ComponentRef<typeof TextInput>>(null);
   const scroll = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
-  useFormAboveKeyboard(scroll, input);
+  const showForm = useFormAboveKeyboard(scroll, input);
   const insets = useSafeAreaInsets();
   useEffect(() => {
     const refresh = () => setDate(new Date());
@@ -128,7 +128,7 @@ export function Routine({
   }
   return (
     <KeyboardAvoidingView
-      behavior={Platform.OS === "ios" ? "padding" : undefined}
+      behavior={keyboardRoom}
       // The keyboard's position is measured from the top of the screen, this view's from below
       // the status bar.
       keyboardVerticalOffset={insets.top}
@@ -136,6 +136,7 @@ export function Routine({
     >
       <ScrollView
         ref={scroll}
+        onLayout={showForm}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ paddingBottom: 42 }}

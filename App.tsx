@@ -117,15 +117,18 @@ function Magazine() {
   const [counter, bump] = useState(0);
   const queue = useRef(Promise.resolve());
   const toast = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  // On iOS the keyboard covers the bottom of the screen, so a message is shown above it. Android
-  // shrinks the window instead and does not send these events.
+  // The keyboard covers the bottom of the screen, so a message is shown above it. iOS counts the
+  // strip under the home indicator in the keyboard's height, Android leaves its own bar out.
   const [keyboard, setKeyboard] = useState(0);
   const insets = useSafeAreaInsets();
   useEffect(() => {
-    const shown = Keyboard.addListener("keyboardWillShow", (e) =>
+    const ios = Platform.OS === "ios";
+    const shown = Keyboard.addListener(ios ? "keyboardWillShow" : "keyboardDidShow", (e) =>
       setKeyboard(e.endCoordinates.height),
     );
-    const hidden = Keyboard.addListener("keyboardWillHide", () => setKeyboard(0));
+    const hidden = Keyboard.addListener(ios ? "keyboardWillHide" : "keyboardDidHide", () =>
+      setKeyboard(0),
+    );
     return () => {
       shown.remove();
       hidden.remove();
@@ -528,7 +531,7 @@ function Magazine() {
           style={{
             position: "absolute",
             bottom: keyboard
-              ? keyboard - insets.bottom + 8
+              ? keyboard - (Platform.OS === "ios" ? insets.bottom : 0) + 8
               : article
                 ? 30
                 : 80,

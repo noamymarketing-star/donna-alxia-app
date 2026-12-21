@@ -78,13 +78,17 @@ adb shell cmd locale set-app-locales $app --user 0 --locales he-IL
 screens he-
 open donnaalxia://discover
 tap "ציפורניים"; sleep 4; snap touch-topic-nails
+open donnaalxia://discover
+tap "לייף סטייל"; sleep 4; snap touch-topic-last
+tap "הכול"; sleep 3; snap touch-topic-first
 tap "מגזין"; sleep 3; snap touch-back-to-magazine
 open donnaalxia://magazine
 tap "חיפוש"; sleep 4; snap touch-search-focus
 adb shell input text "a"; sleep 3; snap touch-search-typed
 open donnaalxia://routine
-tap "הסרת איפור"; tap "ניקוי פנים"; sleep 1; snap touch-routine-done
+tap "ערב"; sleep 1; tap "הסרת איפור"; sleep 1; snap touch-routine-done
 tap "שם השלב" EditText; sleep 4; snap touch-routine-field
+tap "הוספת שלב"; sleep 1; snap touch-routine-empty-keyboard
 # From an article: scroll to its end, add a step, and return with the system back button.
 open donnaalxia://article/42751
 for swipe in $(seq 1 40); do
@@ -96,7 +100,10 @@ tap "שלב מהכתבה" EditText; sleep 4; snap touch-article-field
 tap "הוספה לשגרה"; sleep 1; snap touch-article-empty-keyboard
 sleep 3; adb shell input text "G"; sleep 2; snap touch-article-typed
 tap "הוספה לשגרה"; sleep 1; snap touch-article-added
-sleep 3; adb shell input keyevent 4; sleep 3; snap touch-back
+sleep 3; snap touch-article-after
+adb shell input keyevent 4; sleep 3; snap touch-back
+open donnaalxia://saved; snap touch-saved-by-step
+tap "איך לצייר גבות בעיפרון שייראו טבעיות: שלב אחר שלב"; sleep 4; snap touch-article-resumed
 # Saved data survives a restart, and the app opens with no network.
 adb shell cmd connectivity airplane-mode enable; sleep 3
 open donnaalxia://magazine; snap offline-magazine
