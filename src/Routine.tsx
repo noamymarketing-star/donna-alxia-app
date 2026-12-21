@@ -9,6 +9,7 @@ import {
   AppState,
   Keyboard,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   Sun,
   Moon,
@@ -83,6 +84,7 @@ export function Routine({
   const input = React.useRef<React.ComponentRef<typeof TextInput>>(null);
   const scroll = React.useRef<React.ComponentRef<typeof ScrollView>>(null);
   useFormAboveKeyboard(scroll, input);
+  const insets = useSafeAreaInsets();
   useEffect(() => {
     const refresh = () => setDate(new Date());
     const timer = setInterval(refresh, 30000);
@@ -127,6 +129,9 @@ export function Routine({
   return (
     <KeyboardAvoidingView
       behavior={Platform.OS === "ios" ? "padding" : undefined}
+      // The keyboard's position is measured from the top of the screen, this view's from below
+      // the status bar.
+      keyboardVerticalOffset={insets.top}
       style={{ flex: 1 }}
     >
       <ScrollView

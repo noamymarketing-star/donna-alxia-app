@@ -13,6 +13,7 @@ import {
   NativeScrollEvent,
   AppState,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import {
   ChevronRight,
   Share2,
@@ -78,6 +79,7 @@ export default function Reader({
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   useFormAboveKeyboard(scroll, input);
+  const insets = useSafeAreaInsets();
   const [progress, setProgress] = useState(lib.progress[s.id] || 0);
   const restore = useRef(progress >= 0.97 ? 0 : progress);
   const bounds = useRef({ height: 0, content: 0 });
@@ -165,6 +167,9 @@ export default function Reader({
     <KeyboardAvoidingView
       style={{ flex: 1 }}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
+      // The keyboard's position is measured from the top of the screen, this view's from below
+      // the status bar.
+      keyboardVerticalOffset={insets.top}
     >
       <View style={[spread, { paddingHorizontal: 9, height: 55 }]}>
         <Tap label="חזרה" action={finish} style={{ ...row, minHeight: 44 }}>

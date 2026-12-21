@@ -100,6 +100,12 @@ touch_checks() {
   open_app donnaalxia://discover
   tap "ציפורניים" Button; sleep 4; snap topic-nails
   tap "מגזין" Button; sleep 1; snap back-to-magazine
+  # A film of leaving the magazine and coming back: its pictures must not blink on the return.
+  sleep 3
+  xcrun simctl io "$device" recordVideo --codec h264 --force screenshots/touch-return.mp4 &
+  local film=$!
+  sleep 3; tap "גילוי" Button; sleep 3; tap "מגזין" Button; sleep 3
+  kill -INT "$film"; wait "$film" || true
   open_app donnaalxia://discover
   tap "לייף סטייל" Button; sleep 4; snap topic-last
   # An empty focused field keeps its cursor and placeholder on the right.

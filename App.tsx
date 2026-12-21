@@ -11,7 +11,11 @@ import {
   AppState,
   Settings,
 } from "react-native";
-import { SafeAreaProvider, SafeAreaView } from "react-native-safe-area-context";
+import {
+  SafeAreaProvider,
+  SafeAreaView,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { useFonts } from "expo-font";
 import { FrankRuhlLibre_700Bold } from "@expo-google-fonts/frank-ruhl-libre/700Bold";
@@ -116,6 +120,7 @@ function Magazine() {
   // On iOS the keyboard covers the bottom of the screen, so a message is shown above it. Android
   // shrinks the window instead and does not send these events.
   const [keyboard, setKeyboard] = useState(0);
+  const insets = useSafeAreaInsets();
   useEffect(() => {
     const shown = Keyboard.addListener("keyboardWillShow", (e) =>
       setKeyboard(e.endCoordinates.height),
@@ -522,7 +527,11 @@ function Magazine() {
           accessibilityLiveRegion="polite"
           style={{
             position: "absolute",
-            bottom: keyboard ? keyboard + 12 : article ? 30 : 80,
+            bottom: keyboard
+              ? keyboard - insets.bottom + 8
+              : article
+                ? 30
+                : 80,
             maxWidth: "92%",
             alignSelf: "center",
             paddingHorizontal: 22,

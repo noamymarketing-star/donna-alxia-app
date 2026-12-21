@@ -55,6 +55,7 @@ jobs:
           name: Donna-iPhone
           path: |
             screenshots/*.png
+            screenshots/*.mp4
             screenshots/*.json
             screenshots/*.err
             screenshots/*.txt
