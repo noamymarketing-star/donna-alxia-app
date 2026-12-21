@@ -23,7 +23,15 @@ if [ "$(uname -m)" = x86_64 ]; then
   companion=$(find "$RUNNER_TEMP/idb" -type f -name idb_companion | head -1)
   { pipx install fb-idb==1.1.7 || python3 -m pip install --user --break-system-packages fb-idb==1.1.7; } >/dev/null 2>&1 || true
   export PATH="$(dirname "${companion:-/none}"):$HOME/.local/bin:$(python3 -c 'import site; print(site.USER_BASE)')/bin:$PATH"
-  if [ -n "$companion" ] && command -v idb >/dev/null; then ax=true; fi
+  # That idb expects Python to open an event loop by itself, which Python 3.14 no longer does.
+  if [ -n "$companion" ] && command -v idb >/dev/null; then
+    python=$(head -1 "$(command -v idb)" | sed 's/^#!//')
+    printf '#!/usr/bin/env bash\nexec "%s" -c "import asyncio,sys; asyncio.set_event_loop(asyncio.new_event_loop()); from idb.cli.main import main; sys.exit(main())" "$@"\n' \
+      "$python" > "$RUNNER_TEMP/idb/idb"
+    chmod +x "$RUNNER_TEMP/idb/idb"
+    export PATH="$RUNNER_TEMP/idb:$PATH"
+    ax=true
+  fi
 elif brew tap facebook/fb >/dev/null 2>&1 && brew install facebook/fb/idb-companion >/dev/null 2>&1 \
   && { pipx install fb-idb >/dev/null 2>&1 || python3 -m pip install --user --break-system-packages fb-idb >/dev/null 2>&1; }; then
   export PATH="$HOME/.local/bin:$(python3 -c 'import site; print(site.USER_BASE)')/bin:$PATH"
@@ -31,13 +39,19 @@ elif brew tap facebook/fb >/dev/null 2>&1 && brew install facebook/fb/idb-compan
 fi
 echo "Accessibility tree dump: $ax"
 derived="$RUNNER_TEMP/donna-derived"
-# Build before starting the simulator to leave memory for the compiler.
+built="simulator-app/DonnaAlxia.app"
+# Build before starting the simulator to leave memory for the compiler. The workflow keeps the
+# finished app, so repeating the checks on the same source skips the build.
+if [ ! -d "$built" ]; then
 xcodebuild build -workspace ios/DonnaAlxia.xcworkspace -scheme DonnaAlxia \
   -sdk iphonesimulator -configuration Release -destination "id=$device" \
   -derivedDataPath "$derived" ONLY_ACTIVE_ARCH=YES ARCHS="$(uname -m)" CODE_SIGNING_ALLOWED=NO
+mkdir -p simulator-app
+ditto "$derived/Build/Products/Release-iphonesimulator/DonnaAlxia.app" "$built"
+fi
 xcrun simctl bootstatus "$device" -b
 trap 'xcrun simctl shutdown "$device" || true' EXIT
-xcrun simctl install "$device" "$derived/Build/Products/Release-iphonesimulator/DonnaAlxia.app"
+xcrun simctl install "$device" "$built"
 xcrun simctl status_bar "$device" override --time '9:41' --batteryState charged --batteryLevel 100 || true
 bundle=com.donnaalxia.magazine
 # Each screen is opened by launching the app with -DonnaLink, which App.tsx reads at start.

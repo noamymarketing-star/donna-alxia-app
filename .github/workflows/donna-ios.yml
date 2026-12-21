@@ -28,7 +28,7 @@ jobs:
     needs: checks
     # Touch checks need an arm Mac. arm15 is a second pool for when macos-26 has no free machine.
     runs-on: ${{ startsWith(github.ref_name, 'donna-preview-arm-') && 'macos-26' || startsWith(github.ref_name, 'donna-preview-arm15-') && 'macos-15' || 'macos-26-intel' }}
-    timeout-minutes: 45
+    timeout-minutes: 80
     env:
       CI: '1'
       EXPO_NO_TELEMETRY: '1'
@@ -44,7 +44,14 @@ jobs:
       - name: Choose Xcode 26 on macOS 15
         if: startsWith(github.ref_name, 'donna-preview-arm15-')
         run: sudo xcode-select -s /Applications/Xcode_26.3.app
+      - id: built
+        if: startsWith(github.ref_name, 'donna-preview-')
+        uses: actions/cache/restore@v4
+        with:
+          path: simulator-app
+          key: donna-simulator-${{ runner.arch }}-${{ hashFiles('App.tsx', 'index.ts', 'app.json', 'package-lock.json', 'src/**', 'assets/**', 'release/*.cjs') }}
       - name: Generate the Xcode workspace
+        if: steps.built.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           xcodebuild -version
@@ -54,6 +61,11 @@ jobs:
       - name: Test release on iPhone simulator
         if: startsWith(github.ref_name, 'donna-preview-')
         run: bash release/simulator.sh
+      - if: always() && startsWith(github.ref_name, 'donna-preview-') && steps.built.outputs.cache-hit != 'true' && hashFiles('simulator-app/DonnaAlxia.app/Info.plist') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: simulator-app
+          key: ${{ steps.built.outputs.cache-primary-key }}
       - name: Store simulator screenshot
         if: always() && startsWith(github.ref_name, 'donna-preview-')
         uses: actions/upload-artifact@v4

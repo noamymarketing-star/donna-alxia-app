@@ -20,7 +20,8 @@ echo 'hw.keyboard = no' >> "$ANDROID_AVD_HOME/donna.avd/config.ini"
 export PATH="$sdk/platform-tools:$sdk/emulator:$PATH"
 emulator -avd donna -no-window -no-audio -no-boot-anim -no-snapshot -memory 3072 -gpu swiftshader_indirect \
   > screenshots/emulator.log 2>&1 &
-trap 'adb emu kill >/dev/null 2>&1 || true' EXIT
+# The log is kept also when a check fails: it says why the app stopped.
+trap 'adb logcat -d > screenshots/logcat.txt 2>/dev/null || true; adb logcat -b crash -d > screenshots/crash.txt 2>/dev/null || true; tail -60 screenshots/crash.txt; adb emu kill >/dev/null 2>&1 || true' EXIT
 timeout 120 adb wait-for-device || { tail -20 screenshots/emulator.log; exit 1; }
 timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'
 adb shell input keyevent 82
