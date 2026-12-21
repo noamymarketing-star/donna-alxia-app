@@ -100,13 +100,13 @@ fi
 globe="42 833"; letter_g="201 664"
 xcrun simctl spawn "$device" defaults write com.apple.keyboard.preferences \
   DidShowContinuousPathIntroduction -bool true || true
-find_label() { # find_label <label> <type> <lowest y allowed>: prints the center of the element
+find_label() { # find_label <label> <type or any> <lowest y allowed>: prints the center of the element
   idb ui describe-all --udid "$device" --json 2>/dev/null | python3 -c '
 import json,sys
 label,kind,low=sys.argv[1],sys.argv[2],float(sys.argv[3])
 for e in json.load(sys.stdin):
     f=e.get("frame") or {}
-    if e.get("AXLabel")==label and e.get("type")==kind and 60<f["y"] and f["y"]+f["height"]<low:
+    if e.get("AXLabel")==label and kind in ("any",e.get("type")) and 60<f["y"] and f["y"]+f["height"]<low:
         print(round(f["x"]+f["width"]/2),round(f["y"]+f["height"]/2)); break
 else: sys.exit(1)' "$@"
 }
@@ -191,20 +191,23 @@ reading_checks() { # reading_checks [prefix of the pictures]
   open_app donnaalxia://article/42906
   local step
   for step in $(seq 1 60); do
-    find_label "לק רגיל מול לק ג'ל" StaticText 420 >/dev/null && break
+    find_label "לק רגיל מול לק ג'ל" Heading 420 >/dev/null && break
     idb ui swipe --udid "$device" --duration 0.5 200 640 200 330
     sleep 1
   done
   sleep 1; snap "${1:-}table"
+  find_label "לק רגיל מול לק ג'ל" Heading 874 >/dev/null || return 1
   for step in $(seq 1 20); do
-    find_label "למה לק ג'ל מתקלף" Button 700 >/dev/null && break
+    find_label "למה לק ג'ל מתקלף" any 700 >/dev/null && break
     idb ui swipe --udid "$device" --duration 0.5 200 640 200 330
     sleep 1
   done
   sleep 1; snap "${1:-}links"
-  tap "איך להסיר לק ג׳ל בבית" Button; sleep 6; snap "${1:-}linked"
+  # What VoiceOver receives for the cards and the links.
+  idb ui describe-all --udid "$device" --json > "screenshots/ax-${1:-}reading.json" 2>/dev/null || true
+  tap "איך להסיר לק ג׳ל בבית" any; sleep 6; snap "${1:-}linked"
   tap "חזרה" Button; sleep 3; snap "${1:-}links-back"
-  tap "למה לק ג'ל מתקלף" Button; sleep 3; snap "${1:-}linked-bundled"
+  tap "למה לק ג'ל מתקלף" any; sleep 3; snap "${1:-}linked-bundled"
   tap "חזרה" Button; sleep 3
   tap "גודל הכתב" Button; sleep 1; snap "${1:-}size-before"
   tap "הגדלה" Button; tap "הגדלה" Button; tap "הגדלה" Button; sleep 2; snap "${1:-}size-after"
@@ -215,14 +218,14 @@ topic_film() {
   open_app donnaalxia://magazine
   xcrun simctl io "$device" recordVideo --codec h264 --force screenshots/touch-topic.mp4 &
   local film=$!
-  sleep 3; tap "שיער" Button; sleep 5
+  sleep 3; tap "איפור" Button; sleep 5
   kill -INT "$film"; wait "$film" || true
 }
 if $ax; then drawing_check || echo "::warning::The drawing check stopped early"; fi
 if $sample; then
   $ax || { echo "No touches on this machine"; exit 1; }
-  ad_checks || echo "::warning::The ad check stopped early"
   reading_checks || echo "::warning::The reading check stopped early"
+  ad_checks || echo "::warning::The ad check stopped early"
   topic_film || echo "::warning::The topic film stopped early"
   xcrun simctl ui "$device" appearance dark
   reading_checks dark- || echo "::warning::The dark reading check stopped early"
