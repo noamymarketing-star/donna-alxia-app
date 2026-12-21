@@ -29,12 +29,28 @@ jobs:
           java-version: '21'
       - run: npm ci --no-audit --include=dev
       - run: npm run check && npm test
+      # The same source is not built twice: a repeated emulator check reuses the finished build.
+      - id: built
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            android/app/build/outputs
+            android/app/debug.keystore
+          key: donna-android-${{ hashFiles('App.tsx', 'index.ts', 'app.json', 'package-lock.json', 'src/**', 'assets/**', 'release/android-config.cjs') }}
       - name: Build the store bundle and a test package from the same source
+        if: steps.built.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           npx expo prebuild --platform android --no-install
           cd android
           ./gradlew --no-daemon :app:bundleRelease :app:assembleRelease
+      - if: steps.built.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            android/app/build/outputs
+            android/app/debug.keystore
+          key: ${{ steps.built.outputs.cache-primary-key }}
       # The bundle is unsigned: the owner's upload key never leaves the owner's computer.
       - name: Keep the unsigned bundle
         uses: actions/upload-artifact@v4

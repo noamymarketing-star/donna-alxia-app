@@ -10,15 +10,18 @@ mkdir -p screenshots
 sudo chmod 666 /dev/kvm
 yes | "$tools/sdkmanager" --licenses >/dev/null 2>&1 || true
 "$tools/sdkmanager" "emulator" "platform-tools" "$image" >/dev/null
+# avdmanager and the emulator look for devices in different folders unless told where.
+export ANDROID_AVD_HOME="$HOME/.android/avd"
+mkdir -p "$ANDROID_AVD_HOME"
 echo no | "$tools/avdmanager" create avd --force --name donna --package "$image" --device pixel_7
 # A soft keyboard on screen, as on a phone.
-sed -i '/^hw.keyboard/d' ~/.android/avd/donna.avd/config.ini 2>/dev/null \
-  || sed -i '/^hw.keyboard/d' "${ANDROID_AVD_HOME:-$HOME/.config/.android/avd}/donna.avd/config.ini"
+sed -i '/^hw.keyboard/d' "$ANDROID_AVD_HOME/donna.avd/config.ini"
+echo 'hw.keyboard = no' >> "$ANDROID_AVD_HOME/donna.avd/config.ini"
 export PATH="$sdk/platform-tools:$sdk/emulator:$PATH"
 emulator -avd donna -no-window -no-audio -no-boot-anim -no-snapshot -memory 3072 -gpu swiftshader_indirect \
   > screenshots/emulator.log 2>&1 &
 trap 'adb emu kill >/dev/null 2>&1 || true' EXIT
-timeout 300 adb wait-for-device
+timeout 120 adb wait-for-device || { tail -20 screenshots/emulator.log; exit 1; }
 timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'
 adb shell input keyevent 82
 adb shell settings put global window_animation_scale 0
