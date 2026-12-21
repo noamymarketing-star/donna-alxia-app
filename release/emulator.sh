@@ -127,6 +127,22 @@ reading_checks() {
   # later show the same cover story.
   open donnaalxia://magazine; tap "שיער"; snap topic-now; sleep 5; snap topic-later
 }
+# The form at the end of an article: with the keyboard open its button must stay above it, every time.
+form_checks() { # form_checks <times>
+  local time swipe covered=0
+  for time in $(seq 1 "$1"); do
+    open donnaalxia://article/42751
+    for swipe in $(seq 1 40); do
+      find_text "הוספה לשגרה" >/dev/null && break
+      adb shell input swipe 540 1900 540 500 120; sleep 1
+    done
+    adb shell input swipe 540 1900 540 500 120; sleep 2
+    tap "שלב מהכתבה" EditText; sleep 4
+    if find_text "הוספה לשגרה" >/dev/null; then echo "Form $time: the button is above the keyboard"
+    else echo "::warning::Form $time: the keyboard covers the button"; covered=1; snap "form-covered-$time"; fi
+  done
+  return $covered
+}
 errors() { # the check fails if the app crashed or stopped responding
   adb logcat -d > screenshots/logcat.txt
   if grep -E "FATAL EXCEPTION|ANR in $app|ReactNativeJS.*(Error|Exception)" screenshots/logcat.txt; then
@@ -137,6 +153,10 @@ errors() { # the check fails if the app crashed or stopped responding
 case "${GITHUB_REF_NAME:-}" in *-sample-*)
   adb shell cmd locale set-app-locales $app --user 0 --locales he-IL
   reading_checks; ads_and_drawings; errors; exit 0 ;;
+# A -form- tag looks only at the form and the keyboard.
+*-form-*)
+  adb shell cmd locale set-app-locales $app --user 0 --locales he-IL
+  form_checks 5; errors; exit 0 ;;
 esac
 # Most readers have a phone in Hebrew; the layout must be the same on a phone in English.
 screens en-
@@ -184,3 +204,4 @@ adb shell cmd uimode night no
 adb shell settings put system font_scale 1.5; sleep 2; screens large-
 adb shell settings put system font_scale 1.0
 errors
+form_checks 3
