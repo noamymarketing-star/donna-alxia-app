@@ -38,6 +38,9 @@ export const byId = (id: number) => archive.find((s) => s.id === id)!;
 // AA in both (dark: text at least 6.8:1, the checkbox ring 4.3:1).
 const tone = (light: string, dark: string) =>
   (Platform.OS === "ios" ? DynamicColorIOS({ light, dark }) : light) as unknown as string;
+// Without this a phone in dark mode would mix Android's dark system parts (status bar icons, the
+// browser sheet) with the light palette.
+if (Platform.OS === "android") Appearance.setColorScheme("light");
 export const palette = {
   ink: tone("#271921", "#F3EAEE"),
   wine: tone("#801E44", "#F29BBA"),

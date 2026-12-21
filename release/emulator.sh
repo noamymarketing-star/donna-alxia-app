@@ -1,0 +1,111 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# Runs the release build on an Android emulator, repeats the steps readers take and photographs
+# every screen. The pictures are checked by eye before a release.
+sdk="${ANDROID_HOME:?}"
+tools="$sdk/cmdline-tools/latest/bin"
+image="system-images;android-35;google_apis;x86_64"
+app=com.donnaalxia.magazine
+mkdir -p screenshots
+sudo chmod 666 /dev/kvm
+yes | "$tools/sdkmanager" --licenses >/dev/null 2>&1 || true
+"$tools/sdkmanager" "emulator" "platform-tools" "$image" >/dev/null
+echo no | "$tools/avdmanager" create avd --force --name donna --package "$image" --device pixel_7
+# A soft keyboard on screen, as on a phone.
+sed -i '/^hw.keyboard/d' ~/.android/avd/donna.avd/config.ini 2>/dev/null \
+  || sed -i '/^hw.keyboard/d' "${ANDROID_AVD_HOME:-$HOME/.config/.android/avd}/donna.avd/config.ini"
+export PATH="$sdk/platform-tools:$sdk/emulator:$PATH"
+emulator -avd donna -no-window -no-audio -no-boot-anim -no-snapshot -memory 3072 -gpu swiftshader_indirect \
+  > screenshots/emulator.log 2>&1 &
+trap 'adb emu kill >/dev/null 2>&1 || true' EXIT
+timeout 300 adb wait-for-device
+timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done'
+adb shell input keyevent 82
+adb shell settings put global window_animation_scale 0
+adb shell settings put global transition_animation_scale 0
+adb shell settings put secure show_ime_with_hard_keyboard 1
+# The development certificate signs this test package only.
+signer=$(ls -d "$sdk"/build-tools/* | sort -V | tail -1)/apksigner
+"$signer" sign --ks android/app/debug.keystore --ks-pass pass:android --out test.apk \
+  android/app/build/outputs/apk/release/app-release-unsigned.apk
+adb install -r test.apk
+adb logcat -c
+snap() { adb exec-out screencap -p > "screenshots/$1.png"; }
+open() { # open <link>: a cold start on that screen
+  adb shell am force-stop $app
+  adb shell am start -W -a android.intent.action.VIEW -d "$1" $app >/dev/null
+  sleep "${2:-8}"
+  adb shell pidof $app >/dev/null || { echo "The app is not running after $1"; return 1; }
+}
+find_text() { # find_text <label> [class]: the center of the element with that text or description
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb exec-out cat /sdcard/ui.xml > ui.xml
+  python3 - "$@" <<'PY'
+import re,sys
+import xml.etree.ElementTree as T
+want,kind=sys.argv[1],(sys.argv[2] if len(sys.argv)>2 else "")
+try: root=T.parse("ui.xml")
+except Exception: sys.exit(1)
+for n in root.iter("node"):
+    if want in (n.get("text"),n.get("content-desc"),n.get("hint")) and kind in n.get("class",""):
+        a,b,c,d=map(int,re.findall(r"\d+",n.get("bounds")))
+        if c>a and d-b>20: print((a+c)//2,(b+d)//2); break
+else: sys.exit(1)
+PY
+}
+tap() {
+  local at
+  for try in 1 2 3; do
+    if at=$(find_text "$@"); then adb shell input tap $at; return 0; fi
+    sleep 2
+  done
+  echo "::warning::Not on screen: $1"
+  cp ui.xml "screenshots/missing-$(date +%s).xml" || true
+}
+screens() { # screens <prefix>
+  open donnaalxia://magazine; snap "$1magazine"
+  open donnaalxia://discover; snap "$1discover"
+  open donnaalxia://article/42751; snap "$1article"
+  open donnaalxia://routine; snap "$1routine"
+  open donnaalxia://saved; snap "$1saved"
+}
+# Most readers have a phone in Hebrew; the layout must be the same on a phone in English.
+screens en-
+adb shell cmd locale set-app-locales $app --user 0 --locales he-IL
+screens he-
+open donnaalxia://discover
+tap "ציפורניים"; sleep 4; snap touch-topic-nails
+tap "מגזין"; sleep 3; snap touch-back-to-magazine
+open donnaalxia://magazine
+tap "חיפוש"; sleep 4; snap touch-search-focus
+adb shell input text "a"; sleep 3; snap touch-search-typed
+open donnaalxia://routine
+tap "הסרת איפור"; tap "ניקוי פנים"; sleep 1; snap touch-routine-done
+tap "שם השלב" EditText; sleep 4; snap touch-routine-field
+# From an article: scroll to its end, add a step, and return with the system back button.
+open donnaalxia://article/42751
+for swipe in $(seq 1 40); do
+  find_text "הוספה לשגרה" >/dev/null && break
+  adb shell input swipe 540 1900 540 500 120; sleep 1
+done
+adb shell input swipe 540 1900 540 500 120; sleep 2; snap touch-article-end
+tap "שלב מהכתבה" EditText; sleep 4; snap touch-article-field
+tap "הוספה לשגרה"; sleep 1; snap touch-article-empty-keyboard
+sleep 3; adb shell input text "G"; sleep 2; snap touch-article-typed
+tap "הוספה לשגרה"; sleep 1; snap touch-article-added
+sleep 3; adb shell input keyevent 4; sleep 3; snap touch-back
+# Saved data survives a restart, and the app opens with no network.
+adb shell cmd connectivity airplane-mode enable; sleep 3
+open donnaalxia://magazine; snap offline-magazine
+open donnaalxia://saved; snap offline-saved
+open donnaalxia://routine; snap offline-routine
+adb shell cmd connectivity airplane-mode disable
+# A phone in dark mode, and large text.
+adb shell cmd uimode night yes; sleep 2; screens dark-
+adb shell cmd uimode night no
+adb shell settings put system font_scale 1.5; sleep 2; screens large-
+adb shell settings put system font_scale 1.0
+adb logcat -d > screenshots/logcat.txt
+if grep -E "FATAL EXCEPTION|ReactNativeJS.*(Error|Exception)" screenshots/logcat.txt; then
+  echo "The app reported an error"; exit 1
+fi

@@ -1,0 +1,55 @@
+name: Donna Alxia Android
+on:
+  push:
+    tags: ["donna-android-*"]
+permissions:
+  contents: read
+concurrency:
+  group: donna-android
+  cancel-in-progress: false
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      CI: '1'
+      EXPO_NO_TELEMETRY: '1'
+      NODE_ENV: production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm ci --no-audit --include=dev
+      - run: npm run check && npm test
+      - name: Build the store bundle and a test package from the same source
+        run: |
+          set -euo pipefail
+          npx expo prebuild --platform android --no-install
+          cd android
+          ./gradlew --no-daemon :app:bundleRelease :app:assembleRelease
+      # The bundle is unsigned: the owner's upload key never leaves the owner's computer.
+      - name: Keep the unsigned bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: Donna-Android-unsigned
+          path: android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 7
+      - name: Test the release on an Android emulator
+        run: bash release/emulator.sh
+      - name: Store emulator pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Donna-Android-screens
+          path: screenshots/
+          if-no-files-found: warn
+          retention-days: 7
