@@ -21,6 +21,7 @@ import {
   Minus,
   Plus,
   ExternalLink,
+  ChevronLeft,
   Sun,
   Moon,
 } from "lucide-react-native";
@@ -28,6 +29,8 @@ import { SvgXml } from "react-native-svg";
 import { covers } from "./covers";
 import {
   Block,
+  Words,
+  articleAt,
   Library,
   Story,
   withSteps,
@@ -115,18 +118,181 @@ function Drawing({ b, size }: { b: Block; size: number }) {
   );
 }
 
+type Follow = (url: string) => void;
+// A sentence with its links. VoiceOver and TalkBack offer each link inside it by itself.
+function linked({ text, links = [] }: Words, follow: Follow) {
+  const parts: React.ReactNode[] = [];
+  let from = 0;
+  for (const { at, to, url } of links) {
+    if (at > from) parts.push(text.slice(from, at));
+    parts.push(
+      <Text
+        key={at}
+        accessibilityRole="link"
+        onPress={() => follow(url)}
+        style={{ color: wine, textDecorationLine: "underline" }}
+      >
+        {text.slice(at, to)}
+      </Text>,
+    );
+    from = to;
+  }
+  if (from < text.length) parts.push(text.slice(from));
+  return parts;
+}
+// A line that is all one link, as in the "keep reading" lists: a full row is easier to touch.
+function LinkRow({ b, size, follow }: { b: Block; size: number; follow: Follow }) {
+  const { url } = b.links![0];
+  const Glyph = articleAt(url) ? ChevronLeft : ExternalLink;
+  return (
+    <Tap
+      label={b.text}
+      action={() => follow(url)}
+      style={{
+        ...spread,
+        gap: 12,
+        minHeight: 48,
+        paddingVertical: 10,
+        borderBottomWidth: 1,
+        borderBottomColor: border,
+      }}
+    >
+      <Text
+        style={[
+          strong,
+          { flex: 1, color: wine, fontSize: size, lineHeight: Math.round(size * 1.45) },
+        ]}
+      >
+        {b.text}
+      </Text>
+      <Glyph size={18} color={wine} />
+    </Tap>
+  );
+}
+// A table does not fit the width of a phone. Each of its rows is a card: the first cell is its
+// name, and every other cell comes with the name of its column.
+function TableRow({ b, size, follow }: { b: Block; size: number; follow: Follow }) {
+  const [first, ...rest] = b.cells!;
+  const lines = rest
+    .map((cell, i) => ({ cell, head: b.heads?.[i + 1] ?? "" }))
+    .filter(({ cell }) => cell.text);
+  const text = { fontSize: size - 1, lineHeight: Math.round((size - 1) * 1.5) };
+  return (
+    <View
+      // Read as one: "name. column: value. ..." A card with links stays open to reach them.
+      accessible={!b.cells!.some((c) => c.links)}
+      accessibilityLabel={[
+        first.text,
+        ...lines.map(({ cell, head }) => (head ? head + ": " : "") + cell.text),
+      ]
+        .filter(Boolean)
+        .join(". ")}
+      style={{
+        backgroundColor: soft,
+        borderRadius: 14,
+        paddingHorizontal: 15,
+        paddingVertical: 13,
+        gap: 5,
+        marginBottom: 10,
+      }}
+    >
+      {!!first.text && (
+        <Text style={[strong, { fontSize: size, lineHeight: Math.round(size * 1.45) }]}>
+          {linked(first, follow)}
+        </Text>
+      )}
+      {lines.map(({ cell, head }, i) => (
+        <Text key={i} style={[type, text]}>
+          {!!head && <Text style={{ color: muted }}>{head + ": "}</Text>}
+          {linked(cell, follow)}
+        </Text>
+      ))}
+    </View>
+  );
+}
+
+const column = { paddingHorizontal: 21 };
+function Piece({ b, s, size, follow }: { b: Block; s: Story; size: number; follow: Follow }) {
+  if (b.kind === "photo")
+    return (
+      <Cover
+        story={s}
+        src={b.src}
+        alt={b.text}
+        style={{
+          aspectRatio: 1.5,
+          width: "100%",
+          borderRadius: 14,
+          marginVertical: 14,
+        }}
+      />
+    );
+  if (b.kind === "drawing") return <Drawing b={b} size={size} />;
+  if (b.kind === "title")
+    return (
+      <Text
+        accessibilityRole="header"
+        selectable
+        style={[
+          title,
+          {
+            fontSize: size + 7,
+            lineHeight: size + 14,
+            marginTop: 14,
+            marginBottom: 9,
+          },
+        ]}
+      >
+        {b.text}
+      </Text>
+    );
+  if (b.cells?.length) return <TableRow b={b} size={size} follow={follow} />;
+  if (b.links?.length === 1 && b.links[0].at === 0 && b.links[0].to === b.text.length)
+    return <LinkRow b={b} size={size} follow={follow} />;
+  return (
+    <Text
+      selectable
+      style={[
+        type,
+        {
+          fontSize: size,
+          lineHeight: Math.round(size * 1.68),
+          marginBottom: 14,
+        },
+        // A row that was saved by an earlier version of the app.
+        b.kind === "table" && {
+          backgroundColor: soft,
+          padding: 12,
+          borderRadius: 9,
+          fontSize: size - 1,
+        },
+      ]}
+    >
+      {b.kind === "item" ? "•  " : ""}
+      {linked(b, follow)}
+    </Text>
+  );
+}
+
 export default function Reader({
   s,
+  at,
   lib,
   update,
   a,
+  onLink,
   close,
   notify,
 }: {
   s: Story;
+  /** The place to return to, after an article that was opened from this one. */
+  at?: number;
   lib: Library;
   update: Update;
   a: Actions;
+  /** Opens a link: another article in the app, any other page in the browser. `from` is the place
+   * in this article to return to. */
+  onLink: (url: string, from: number) => void;
   close: () => void;
   notify: (t: string) => void;
 }) {
@@ -139,8 +305,8 @@ export default function Reader({
   const insets = useSafeAreaInsets();
   const ads = useAdScroll();
   const spot = React.useMemo(() => adSpot(s.blocks), [s]);
-  const [progress, setProgress] = useState(lib.progress[s.id] || 0);
-  const restore = useRef(progress >= 0.97 ? 0 : progress);
+  const [progress, setProgress] = useState(at ?? (lib.progress[s.id] || 0));
+  const restore = useRef(at === undefined && progress >= 0.97 ? 0 : progress);
   const bounds = useRef({ height: 0, content: 0 });
   function resume() {
     const { content, height } = bounds.current;
@@ -167,6 +333,10 @@ export default function Reader({
   function finish() {
     keep(progress);
     close();
+  }
+  function follow(url: string) {
+    keep(progress);
+    onLink(url, progress);
   }
   // If the reader leaves the app mid-article, the place is kept even if iOS closes it later.
   const latest = useRef(progress);
@@ -284,6 +454,9 @@ export default function Reader({
         scrollEventThrottle={120}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
+        // Another text size changes the height of everything above. The paragraph at the top of
+        // the screen stays there, so the reader does not lose the place.
+        maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
         onLayout={(e) => {
           bounds.current.height = e.nativeEvent.layout.height;
           resume();
@@ -319,69 +492,21 @@ export default function Reader({
         {(!!s.image || !!covers[s.id]) && (
           <Cover story={s} style={{ width: "100%", aspectRatio: 1.55 }} />
         )}
-        <View style={{ paddingHorizontal: 21, paddingTop: 20 }}>
-          {s.blocks.map((b, i) => {
-            if (b.kind === "photo")
-              return (
-                <Cover
-                  key={i}
-                  story={s}
-                  src={b.src}
-                  alt={b.text}
-                  style={{
-                    aspectRatio: 1.5,
-                    width: "100%",
-                    borderRadius: 14,
-                    marginVertical: 14,
-                  }}
-                />
-              );
-            if (b.kind === "drawing") return <Drawing key={i} b={b} size={size} />;
-            if (b.kind === "title")
-              return (
-                <React.Fragment key={i}>
-                  {i === spot && <Ad place="article" scroll={ads} />}
-                  <Text
-                    accessibilityRole="header"
-                    selectable
-                    style={[
-                      title,
-                      {
-                        fontSize: size + 7,
-                        lineHeight: size + 14,
-                        marginTop: 14,
-                        marginBottom: 9,
-                      },
-                    ]}
-                  >
-                    {b.text}
-                  </Text>
-                </React.Fragment>
-              );
-            return (
-              <Text
-                selectable
-                key={i}
-                style={[
-                  type,
-                  {
-                    fontSize: size,
-                    lineHeight: Math.round(size * 1.68),
-                    marginBottom: 14,
-                  },
-                  b.kind === "table" && {
-                    backgroundColor: soft,
-                    padding: 12,
-                    borderRadius: 9,
-                    fontSize: size - 1,
-                  },
-                ]}
-              >
-                {b.kind === "item" ? "•  " : ""}
-                {b.text}
-              </Text>
-            );
-          })}
+        <View style={{ height: 20 }} />
+        {/* Each part stands directly in the page: that is how the page knows which one is on top. */}
+        {s.blocks.map((b, i) => (
+          <React.Fragment key={i}>
+            {i === spot && (
+              <View style={column}>
+                <Ad place="article" scroll={ads} />
+              </View>
+            )}
+            <View style={column}>
+              <Piece b={b} s={s} size={size} follow={follow} />
+            </View>
+          </React.Fragment>
+        ))}
+        <View style={column}>
           <Text style={[small, { marginVertical: 10 }]}>
             המידע במגזין כללי. לשאלות על טיפול רפואי יש לפנות לאשת או לאיש
             מקצוע.

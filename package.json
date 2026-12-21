@@ -1,6 +1,6 @@
 {
   "name": "donna-alxia",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "private": true,
   "main": "index.ts",
   "scripts": {
@@ -10,7 +10,8 @@
     "test": "tsx --test tests/*.test.ts",
     "check": "tsc --noEmit",
     "bundle:ios": "expo export --platform ios",
-    "catalog": "node release/catalog.mjs"
+    "catalog": "node release/catalog.mjs",
+    "issue": "tsx release/issue.mts"
   },
   "dependencies": {
     "@expo-google-fonts/frank-ruhl-libre": "0.4.1",

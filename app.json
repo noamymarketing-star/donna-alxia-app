@@ -3,7 +3,7 @@
     "name": "Donna Alxia",
     "slug": "donna-alxia",
     "scheme": "donnaalxia",
-    "version": "1.1.0",
+    "version": "1.1.1",
     "platforms": [
       "ios",
       "android",
@@ -14,7 +14,7 @@
     "icon": "./assets/icon.png",
     "android": {
       "package": "com.donnaalxia.magazine",
-      "versionCode": 3,
+      "versionCode": 4,
       "allowBackup": false,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive.png",

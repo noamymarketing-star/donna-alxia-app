@@ -109,6 +109,24 @@ to_ad ad-article-end
 open donnaalxia://magazine; to_ad ad-list
 adb logcat -d | grep -iE " Ads +:|UserMessagingPlatform|GoogleMobileAds" | tail -60 > screenshots/ads-log.txt || true
 }
+# Reading: the cards of a table, a link to another article and back to the same place, and the same
+# paragraph on top after the text grows. The first link comes from the site, the second is bundled.
+reading_checks() {
+  local step
+  open donnaalxia://article/42906
+  to_ad table "לק רגיל מול לק ג'ל"
+  to_ad links "למה לק ג'ל מתקלף"
+  tap "איך להסיר לק ג׳ל בבית"; sleep 6; snap linked
+  tap "חזרה"; sleep 3; snap links-back
+  tap "למה לק ג'ל מתקלף"; sleep 3; snap linked-bundled
+  adb shell input keyevent 4; sleep 3; snap links-back-system
+  tap "גודל הכתב"; sleep 1; snap size-before
+  for step in 1 2 3; do tap "הגדלה"; done; sleep 2; snap size-after
+  for step in 1 2 3; do tap "הקטנה"; done; sleep 2; snap size-again
+  # A topic opens with its newest article: the picture right after the touch and the one seconds
+  # later show the same cover story.
+  open donnaalxia://magazine; tap "שיער"; snap topic-now; sleep 5; snap topic-later
+}
 errors() { # the check fails if the app crashed or stopped responding
   adb logcat -d > screenshots/logcat.txt
   if grep -E "FATAL EXCEPTION|ANR in $app|ReactNativeJS.*(Error|Exception)" screenshots/logcat.txt; then
@@ -118,7 +136,7 @@ errors() { # the check fails if the app crashed or stopped responding
 # A -sample- tag looks only at how ads and drawings stand on the page, so it ends much sooner.
 case "${GITHUB_REF_NAME:-}" in *-sample-*)
   adb shell cmd locale set-app-locales $app --user 0 --locales he-IL
-  ads_and_drawings; errors; exit 0 ;;
+  reading_checks; ads_and_drawings; errors; exit 0 ;;
 esac
 # Most readers have a phone in Hebrew; the layout must be the same on a phone in English.
 screens en-
@@ -152,6 +170,7 @@ sleep 3; snap touch-article-after
 adb shell input keyevent 4; sleep 3; snap touch-back
 open donnaalxia://saved; snap touch-saved-by-step
 tap "איך לצייר גבות בעיפרון שייראו טבעיות: שלב אחר שלב"; sleep 4; snap touch-article-resumed
+reading_checks
 ads_and_drawings
 # Saved data survives a restart, and the app opens with no network.
 adb shell cmd connectivity airplane-mode enable; sleep 3

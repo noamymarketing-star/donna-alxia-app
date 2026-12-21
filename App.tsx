@@ -33,7 +33,15 @@ import {
   ChevronRight,
   ExternalLink,
 } from "lucide-react-native";
-import { Library, initial, Story, toggleSaved, site } from "./src/model";
+import {
+  Library,
+  initial,
+  Story,
+  toggleSaved,
+  site,
+  articleAt,
+  fetchStory,
+} from "./src/model";
 import {
   type,
   title,
@@ -61,7 +69,7 @@ import {
 import Feed from "./src/Feed";
 import { Routine, Update } from "./src/Routine";
 import Reader from "./src/Reader";
-import { restore, refreshIndex } from "./src/store";
+import { restore, refreshIndex, cachedHome } from "./src/store";
 import { useAdChoices } from "./src/ads";
 
 const KEY = "donna.library.v1";
@@ -112,7 +120,9 @@ function Magazine() {
   const [topic, setTopic] = useState("");
   const [query, setQuery] = useState("");
   const [focus, requestFocus] = useState(false);
-  const [article, read] = useState<Story>();
+  // The open article, over the ones whose links led to it. `at` is the place left in each.
+  const [trail, setTrail] = useState<{ s: Story; at?: number }[]>([]);
+  const article = trail[trail.length - 1]?.s;
   const [info, displayInfo] = useState(false);
   const [message, say] = useState("");
   const [lib, setLib] = useState<Library>(initial);
@@ -121,6 +131,8 @@ function Magazine() {
   const [confirm, ask] = useState(false);
   const [counter, bump] = useState(0);
   const queue = useRef(Promise.resolve());
+  const visited = useRef(new Map<number, Story>());
+  const following = useRef<AbortController | undefined>(undefined);
   const toast = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // The keyboard covers the bottom of the screen, so a message is shown above it. iOS counts the
   // strip under the home indicator in the keyboard's height, Android leaves its own bar out.
@@ -204,6 +216,54 @@ function Magazine() {
     };
   }, [ready]);
   const update: Update = (fn) => setLib(fn);
+  function read(s?: Story) {
+    following.current?.abort();
+    setTrail(s ? [{ s }] : []);
+  }
+  function back() {
+    following.current?.abort();
+    setTrail((t) => t.slice(0, -1));
+  }
+  async function follow(url: string, from: number) {
+    const id = articleAt(url);
+    if (!id) return openURL(url, notify);
+    following.current?.abort();
+    const request = new AbortController();
+    following.current = request;
+    let next =
+      visited.current.get(id) ??
+      [...(cachedHome() ?? []), ...archive, ...lib.saved].find((s) => s.id === id);
+    if (!next) {
+      const slow = setTimeout(() => notify("פותחים את הכתבה…"), 350);
+      let late = false;
+      const expiry = setTimeout(() => {
+        late = true;
+        request.abort();
+      }, 12000);
+      try {
+        next = await fetchStory(id, request.signal);
+      } catch {
+        // The reader went on to something else, or there is no connection.
+        if (late || !request.signal.aborted)
+          notify("לא הצלחנו לפתוח את הכתבה. כדאי לבדוק את החיבור לרשת.");
+        return;
+      } finally {
+        clearTimeout(slow);
+        clearTimeout(expiry);
+      }
+      if (request.signal.aborted) return;
+      if (!next) return openURL(url, notify);
+      visited.current.set(id, next);
+      say("");
+    }
+    const story = next;
+    setTrail((t) => {
+      // A link back to an article already on the trail returns to it instead of piling up.
+      const known = t.findIndex((x) => x.s.id === story.id);
+      if (known >= 0) return t.slice(0, known + 1);
+      return [...t.slice(0, -1), { ...t[t.length - 1], at: from }, { s: story }];
+    });
+  }
   function nav(n: number, t = "", search = false) {
     Keyboard.dismiss();
     say("");
@@ -432,10 +492,12 @@ function Magazine() {
         <Reader
           key={article.id}
           s={article}
+          at={trail[trail.length - 1].at}
           a={a}
+          onLink={follow}
           lib={lib}
           update={update}
-          close={() => read(undefined)}
+          close={back}
           notify={notify}
         />
       )}
@@ -480,8 +542,8 @@ function Magazine() {
               מילות החיפוש נשארות במכשיר. כדי להציג תוצאות ועדכונים, האפליקציה
               מבקשת מהאתר כתבות לפי מספריהן ותמונות לפי כתובתן, וכן את כותרות
               הכתבות החדשות כדי שיופיעו בחיפוש. השרת עשוי לתעד
-              כתובת רשת ופרטי בקשה. קישורים לאתר נפתחים בדפדפן וכפופים למדיניות
-              האתר.
+              כתובת רשת ופרטי בקשה. כתבות מקושרות נפתחות באפליקציה. קישורים
+              אחרים נפתחים בדפדפן וכפופים למדיניות של האתר שאליו הם מובילים.
             </Text>
             <Text style={type}>
               כדי להסיר כתבה, לחצי שוב על הסימנייה. מחיקת הנתונים למטה תאפס גם
@@ -531,7 +593,7 @@ function Magazine() {
               />
             )}
             <Text style={[small, { textAlign: "center" }]}>
-              Donna Alxia · 1.1.0
+              Donna Alxia · 1.1.1
             </Text>
           </ScrollView>
         </View>

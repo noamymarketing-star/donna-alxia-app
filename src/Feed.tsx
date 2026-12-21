@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   View,
   Text,
@@ -66,9 +66,21 @@ type FeedData = {
   more: boolean;
 };
 const empty: FeedData = { items: [], status: "loading", page: 0, more: true };
-// The front page opens with the last issue the reader saw while the newest one loads.
+const newest = (stories: Story[]) =>
+  [...stories].sort((x, y) => y.date.localeCompare(x.date));
+// The first page of each topic, as the site last gave it since the app opened.
+const topicPages = new Map<string, Story[]>();
+// The front page opens with the last issue the reader saw while the newest one loads. A topic
+// opens with its newest known articles, so the cover story does not change under the finger.
 const opening = (home: boolean, topic: string, q: string): FeedData => {
-  const items = home && !topic && !q ? cachedHome() : undefined;
+  const items = q
+    ? undefined
+    : topic
+      ? (topicPages.get(topic) ??
+        newest(filterStories(unique(cachedHome() ?? [], archive), topic, "")))
+      : home
+        ? cachedHome()
+        : undefined;
   return items?.length ? { ...empty, items, page: 1 } : empty;
 };
 const STALE = 10 * 60 * 1000;
@@ -96,17 +108,19 @@ export default function Feed({
   const pageRef = useRef(page);
   pageRef.current = page;
   const browse = !home && !topic && !q;
-  const first = useRef(true);
-  useEffect(() => {
-    if (first.current) {
-      first.current = false;
-      return;
-    }
+  // Another topic or search changes the page at once, before the next picture is drawn: otherwise
+  // the articles of the topic just left would flash under the new one's name.
+  const view = [home, topic, q].join("|");
+  const [shown, show] = useState(view);
+  if (shown !== view) {
+    show(view);
     setLimit(15);
     setPage(1);
     setFeed(opening(home, topic, q));
+  }
+  useLayoutEffect(() => {
     scroll.current?.scrollTo({ y: 0, animated: false });
-  }, [topic, q, home]);
+  }, [view]);
   // Coming back to the app after a while fetches the newest articles without a pull.
   useEffect(() => {
     if (browse) return;
@@ -136,6 +150,8 @@ export default function Feed({
             loaded.current = Date.now();
             if (home && !topic && !q && page === 1 && r.items.length)
               rememberHome(r.items);
+            if (topic && !q && page === 1 && r.items.length)
+              topicPages.set(topic, r.items);
             if (live)
               setFeed((prev) => ({
                 items: page === 1 ? r.items : unique(prev.items, r.items),
@@ -166,9 +182,7 @@ export default function Feed({
     () =>
       unique(
         feed.items,
-        filterStories(unique(saved, archive), topic, q).sort((x, y) =>
-          y.date.localeCompare(x.date),
-        ),
+        newest(filterStories(unique(saved, archive), topic, q)),
       ),
     [feed.items, saved, topic, q],
   );

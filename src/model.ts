@@ -53,9 +53,14 @@ export function topicIds(name: string) {
   for (const id of parents.keys()) if (knownTopic(id) === name) ids.add(id);
   return [...ids].sort((a, b) => a - b);
 }
-export type Block = {
+// Words of the text that lead somewhere: from the character `at` up to `to`.
+export type Link = { at: number; to: number; url: string };
+export type Words = { text: string; links?: Link[] };
+export type Block = Words & {
   kind: "title" | "para" | "item" | "table" | "photo" | "drawing";
-  text: string;
+  // One row of a table: its cells, and the names of the columns.
+  cells?: Words[];
+  heads?: string[];
   src?: string;
   // A drawing from the article itself: its SVG, width / height, and the names under its parts.
   svg?: string;
@@ -139,6 +144,41 @@ function clean(s: string) {
 function allowed(s?: string) {
   return s?.startsWith(site + "/") ? s : undefined;
 }
+// Where a link in an article may lead: secure pages only. Paid links stay plain words, because
+// Amazon allows them only on the sites that were registered with it.
+export function address(href = "", rel = "") {
+  const url = href.trim().replace(/^\/(?!\/)/, site + "/");
+  const host = /^https:\/\/([^/?#:@\s]+)(?:[/?#]|$)/i.exec(url)?.[1].toLowerCase();
+  if (!host || /\s/.test(url) || /\bsponsored\b/i.test(rel)) return;
+  return /(^|\.)(amzn\.\w+|amazon\.[\w.]+)$/.test(host) ? undefined : url;
+}
+// While a text is put together, two private characters mark where each link starts and ends.
+const OPEN = "\ue000",
+  CLOSE = "\ue001";
+function unmark(marked: string, urls: string[]): Words {
+  const links: Link[] = [];
+  let text = "",
+    space = false,
+    at = -1,
+    next = 0;
+  // Some articles have a stray space before a comma or a full stop.
+  const tidy = marked.replace(/[\s\u200b]+(?=\ue001?[,.;:!?](?:[\s\ue001]|$))/g, "");
+  for (const c of tidy) {
+    if (c === OPEN) at = -2;
+    else if (c === CLOSE) {
+      if (at >= 0) links.push({ at, to: text.length, url: urls[next] });
+      at = -1;
+      next++;
+    } else if (/[\s\u200b]/.test(c)) space = text !== "";
+    else {
+      if (space) text += " ";
+      space = false;
+      if (at === -2) at = text.length;
+      text += c;
+    }
+  }
+  return links.length ? { text, links } : { text };
+}
 function photo(s?: string) {
   return s?.startsWith(site + "/wp-content/uploads/") && !s.includes("cropped-")
     ? s
@@ -201,23 +241,49 @@ export function story(raw: Post): Story | null {
     ("attribs" in n &&
       (/^(script|style|noscript|template)$/.test(n.name) ||
         (inline.test(n.name) && n.children.every(flows))));
-  function plain(n: Child): string {
-    if (n.type === "text") return n.data;
+  // The words of an element. With `urls` its links are marked too, and their addresses kept there.
+  function plain(n: Child, urls?: string[]): string {
+    if (n.type === "text") return n.data.replace(/[\ue000\ue001]/g, "");
     if (!("attribs" in n) || ignore.test(n.name)) return "";
     if (n.name === "br") return " ";
-    return n.children
-      .map(plain)
-      .join(/^(tr|td|th|p|li)$/.test(n.name) ? " " : "");
+    const url = urls && n.name === "a" ? address(n.attribs.href, n.attribs.rel) : undefined;
+    if (url) urls!.push(url);
+    const t = n.children.map((c) => plain(c, url ? undefined : urls)).join("");
+    if (url) return OPEN + t + CLOSE;
+    // Only a paragraph, a cell or another box parts words; bold text and links do not.
+    return inline.test(n.name) ? t : " " + t + " ";
+  }
+  function said(nodes: Child[]): Words {
+    const urls: string[] = [];
+    return unmark(nodes.map((n) => plain(n, urls)).join(""), urls);
+  }
+  function tableRows(n: Child): Child[] {
+    if (!("attribs" in n)) return [];
+    if (n.name === "tr") return [n];
+    return n.children.filter((c) => !("attribs" in c && c.name === "table")).flatMap(tableRows);
+  }
+  // Every row stands alone on a phone, so it carries the names of the columns with it.
+  function table(rows: Child[]) {
+    const cells = rows.map((r) =>
+      "attribs" in r ? r.children.filter((c) => "attribs" in c && /^t[dh]$/.test(c.name)) : [],
+    );
+    const top = cells.length > 1 && cells[0].every((c) => "attribs" in c && c.name === "th");
+    const heads = top ? cells[0].map((c) => clean(plain(c))) : undefined;
+    for (const line of top ? cells.slice(1) : cells) {
+      const parts = line.map((c) => said([c]));
+      const text = parts.map((c) => c.text).filter(Boolean).join("  ·  ");
+      if (text) blocks.push({ kind: "table", text, cells: parts, ...(heads && { heads }) });
+    }
   }
   const og = raw.yoast_head_json?.og_image?.[0];
   let image = photo(og?.url);
   const thumb = photo(resized(image, og?.width, og?.height, 300, 300));
   const wide = photo(resized(image, og?.width, og?.height, 768));
   function walkAll(nodes: Child[]) {
-    let words: string[] = [];
+    let words: Child[] = [];
     const end = () => {
-      const t = clean(words.join(""));
-      if (t) blocks.push({ kind: "para", text: t });
+      const t = said(words);
+      if (t.text) blocks.push({ kind: "para", ...t });
       words = [];
     };
     for (const n of nodes) {
@@ -226,7 +292,7 @@ export function story(raw: Post): Story | null {
       else if (!flows(n)) {
         end();
         walk(n);
-      } else if (element?.attribs["aria-hidden"] !== "true") words.push(plain(n));
+      } else if (element?.attribs["aria-hidden"] !== "true") words.push(n);
     }
     end();
   }
@@ -235,7 +301,7 @@ export function story(raw: Post): Story | null {
     const last = blocks[blocks.length - 1];
     if (!("attribs" in n) || last?.kind !== "drawing" || last.labels) return false;
     if (!/display:\s*(flex|grid)/.test(n.attribs.style || "") || !n.children.every(flows)) return false;
-    const names = n.children.map(plain).map(clean).filter(Boolean);
+    const names = n.children.map((c) => clean(plain(c))).filter(Boolean);
     if (names.length < 2 || names.length > 5 || names.some((name) => name.length > 40)) return false;
     last.labels = names;
     return true;
@@ -249,8 +315,8 @@ export function story(raw: Post): Story | null {
       return;
     }
     if (n.name === "figcaption" && blocks[blocks.length - 1]?.kind === "drawing") {
-      const t = clean(n.children.map(plain).join(""));
-      if (t) blocks.push({ kind: "para", text: t });
+      const t = said(n.children);
+      if (t.text) blocks.push({ kind: "para", ...t });
       return;
     }
     if (ignore.test(n.name) || n.attribs["aria-hidden"] === "true") return;
@@ -266,26 +332,21 @@ export function story(raw: Post): Story | null {
         blocks.push({ kind: "photo", text: clean(n.attribs.alt || ""), src });
       return;
     }
-    if (
-      /^(p|li|h[1-6]|tr|summary|dt|dd|blockquote|pre|address)$/.test(n.name)
-    ) {
-      const t = clean(
-        n.name === "tr"
-          ? n.children.map(plain).map(clean).filter(Boolean).join("  ·  ")
-          : plain(n),
-      );
-      if (t && !(blocks.length === 0 && t === title)) {
-        const kind =
-          n.name === "li"
-            ? "item"
-            : /^h|^summary|^dt/.test(n.name)
-              ? "title"
-              : n.name === "tr"
-                ? "table"
-                : "para";
-        blocks.push({ kind, text: t });
+    if (/^(table|tbody|tr)$/.test(n.name)) {
+      n.children.forEach((c) => "attribs" in c && c.name === "caption" && walkAll(c.children));
+      table(tableRows(n));
+      // A line that was written between the rows, outside any cell.
+      for (const c of n.children)
+        if ("attribs" in c && !/^(t\w+|caption|col(group)?)$/.test(c.name)) walk(c);
+      return;
+    }
+    if (/^(p|li|h[1-6]|summary|dt|dd|blockquote|pre|address)$/.test(n.name)) {
+      const t = said(n.children);
+      if (t.text && !(blocks.length === 0 && t.text === title)) {
+        if (/^h|^summary|^dt/.test(n.name)) blocks.push({ kind: "title", text: t.text });
+        else blocks.push({ kind: n.name === "li" ? "item" : "para", ...t });
       }
-      if (!t) walkAll(n.children);
+      if (!t.text) walkAll(n.children);
       return;
     }
     // Guides inside an article write their headings as a large bold line.
@@ -340,15 +401,35 @@ export function filterStories(stories: Story[], topic: string, query: string) {
 }
 // Article IDs can reveal the topic of a result. Never put the user's search string into a URL.
 // One searchable entry per article: the bundled catalog plus whatever the site published since.
-export type Entry = { id: number; title: string; categories: number[]; date?: string };
+export type Entry = {
+  id: number;
+  title: string;
+  categories: number[];
+  date?: string;
+  slug?: string;
+};
 type IndexItem = Pick<Story, "id" | "title"> & { categories: number[] };
 const index = new Map<number, IndexItem>(
   catalog.map(({ id, title, categories }) => [id, { id, title, categories }]),
 );
+// The last part of an article's address, to recognise a link that leads to another article.
+const readable = (slug: string) => {
+  try {
+    return decodeURIComponent(slug).toLowerCase();
+  } catch {
+    return slug;
+  }
+};
+const slugs = new Map<string, number>(catalog.map(({ id, slug }) => [slug, id]));
+export function articleAt(url: string) {
+  if (!allowed(url)) return;
+  return slugs.get(readable(url.slice(site.length + 1).replace(/[?#].*$/, "").replace(/\/$/, "")));
+}
 export function addToIndex(entries: Entry[]) {
   let added = 0;
-  for (const { id, title, categories } of entries) {
+  for (const { id, title, categories, slug } of entries) {
     if (!Number.isInteger(id) || typeof title !== "string" || !title) continue;
+    if (typeof slug === "string" && slug) slugs.set(readable(slug), id);
     if (!index.has(id)) added++;
     index.set(id, { id, title, categories: Array.isArray(categories) ? categories : [] });
   }
@@ -393,14 +474,14 @@ export function indexURL(field: "after" | "modified_after", time: string, page: 
     field +
     "=" +
     encodeURIComponent(time) +
-    "&_fields=id,title,categories,date,modified"
+    "&_fields=id,slug,title,categories,date,modified"
   );
 }
 export const categoriesURL =
   site + "/wp-json/wp/v2/categories?per_page=100&_fields=id,parent";
 const ask = (url: string, signal: AbortSignal) =>
   fetch(url, { signal, credentials: "omit", headers: { Accept: "application/json" } });
-type Row = { id: number; title?: { rendered?: string }; categories?: number[]; date?: string; modified?: string };
+type Row = { id: number; slug?: string; title?: { rendered?: string }; categories?: number[]; date?: string; modified?: string };
 async function changedSince(field: "after" | "modified_after", time: string, signal: AbortSignal) {
   const rows: Row[] = [];
   for (let page = 1, pages = 1; page <= pages && page <= 20; page++) {
@@ -426,7 +507,13 @@ export async function syncIndex(since: Cursor, signal: AbortSignal) {
     next.modified = later(next.modified, r.modified);
     const title = clean(decodeHTML((r.title?.rendered ?? "").replace(/<[^>]+>/g, "")));
     if (Number.isInteger(r.id) && title)
-      found.set(r.id, { id: r.id, title, categories: r.categories ?? [], date: r.date });
+      found.set(r.id, {
+        id: r.id,
+        title,
+        categories: r.categories ?? [],
+        date: r.date,
+        slug: r.slug,
+      });
   }
   addToIndex([...found.values()]);
   return { found: [...found.values()], next };
@@ -484,6 +571,13 @@ export async function fetchFeed(
             (data.length === 12 ? page + 1 : page),
         ),
   };
+}
+// One article by its number, for a link that leads to it. Nothing when it is no longer published.
+export async function fetchStory(id: number, signal: AbortSignal) {
+  const res = await ask(feedURL(1, "", [id]), signal);
+  if (!res.ok) throw Error("Article unavailable");
+  const data: Post[] = await res.json();
+  return (Array.isArray(data) && data[0] && story(data[0])) || undefined;
 }
 export const partNames = ["בוקר", "ערב"] as const;
 export type Part = 0 | 1;

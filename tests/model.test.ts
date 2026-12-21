@@ -1,6 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { adSpot,
+import {
+  adSpot,
+  address,
+  articleAt,
+  fetchStory,
   Story,
   story,
   fetchFeed,
@@ -187,4 +191,68 @@ test("Words, bold text and links side by side stay one sentence; a line break st
 test("The bundled brow guide has its two drawings", () => {
   const guide = all.find((s) => s.id === 42751)!;
   assert.equal(guide.blocks.filter((b) => b.kind === "drawing").length, 2);
+});
+test("A link keeps its exact words; a comma right after it gets no space", () => {
+  const [b] = post(
+    '<p>לפי <a href="https://www.aad.org/public/">AAD  ממליצה </a>, ו<a href="/other/#part">מדריך נוסף</a> .</p>',
+  );
+  assert.equal(b.text, "לפי AAD ממליצה, ומדריך נוסף.");
+  assert.deepEqual(
+    b.links!.map((l) => [b.text.slice(l.at, l.to), l.url]),
+    [
+      ["AAD ממליצה", "https://www.aad.org/public/"],
+      ["מדריך נוסף", "https://blogs.donnaalxia.com/other/#part"],
+    ],
+  );
+});
+test("Only secure pages open from an article; paid links stay plain words", () => {
+  for (const bad of [
+    "http://example.com/", "javascript:alert(1)", "#part", "", "//evil.tld/x", "mailto:a@b.co",
+    "https://amzn.to/abc", "https://www.amazon.com/dp/1", "https://amazon.co.uk", "https://user@evil.tld/",
+  ])
+    assert.equal(address(bad), undefined, bad);
+  assert.equal(address("https://example.com/", "nofollow sponsored"), undefined);
+  assert.equal(address("https://example.com"), "https://example.com");
+  assert.equal(post('<p>מוצר <a href="https://amzn.to/abc">באמזון</a></p>')[0].links, undefined);
+});
+test("Each table row carries its column names, and an empty cell keeps its place", () => {
+  const rows = post(
+    "<table><caption>השוואה</caption><thead><tr><th>סוג</th><th>מתאים ל</th><th>להימנע</th></tr></thead>" +
+      '<tbody><tr><td>גלי</td><td></td><td>שמן <a href="/oil/">כבד</a></td></tr></tbody></table>',
+  );
+  assert.deepEqual(rows.slice(0, 2).map((b) => [b.kind, b.text]), [
+    ["para", "השוואה"],
+    ["table", "גלי  ·  שמן כבד"],
+  ]);
+  assert.deepEqual(rows[1].heads, ["סוג", "מתאים ל", "להימנע"]);
+  assert.deepEqual(rows[1].cells!.map((c) => c.text), ["גלי", "", "שמן כבד"]);
+  assert.equal(rows[1].cells![2].links!.length, 1);
+});
+test("A link to another article is recognised by its address, in any spelling, and by nothing else", () => {
+  const guide = all.find((s) => s.id === 42751)!;
+  assert.equal(articleAt(guide.url), 42751);
+  assert.equal(articleAt(decodeURIComponent(guide.url) + "?x=1#top"), 42751);
+  assert.equal(articleAt(guide.url.toUpperCase().replace(/^HTTPS:..BLOGS.DONNAALXIA.COM/, "https://blogs.donnaalxia.com")), 42751);
+  assert.equal(articleAt("https://blogs.donnaalxia.com/"), undefined);
+  assert.equal(articleAt("https://blogs.donnaalxia.com/category/x/"), undefined);
+  assert.equal(articleAt("https://blogs.donnaalxia.com/%E0%A4%A"), undefined);
+  assert.equal(articleAt(guide.url.replace("blogs.", "evil.")), undefined);
+});
+test("A linked article is asked for by its number only; one that is gone gives nothing", async (t) => {
+  let asked = "";
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    asked = url;
+    assert.equal(init.credentials, "omit");
+    return Response.json([]);
+  });
+  assert.equal(await fetchStory(42751, new AbortController().signal), undefined);
+  assert.equal(new URL(asked).searchParams.get("include"), "42751");
+});
+test("The bundled articles hold no space before a comma, and their links and rows are whole", () => {
+  for (const s of all)
+    for (const b of s.blocks) {
+      assert.doesNotMatch(b.text, /\s[,.;:!?](\s|$)/, String(s.id));
+      for (const l of b.links ?? []) assert.ok(l.at < l.to && l.to <= b.text.length && address(l.url));
+      if (b.kind === "table") assert.ok(b.cells!.some((c) => c.text));
+    }
 });

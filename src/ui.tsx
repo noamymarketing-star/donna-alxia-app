@@ -410,6 +410,9 @@ export function Chips({
 }
 // The smallest copy that fills the slot: ~300px for list rows, 768px for cards, the original
 // as a fallback. If a smaller copy is missing on the site, the next one is tried.
+// Pictures that were already on the screen. An article opened from a list shows the copy the
+// reader has just seen until the large one arrives, instead of an empty box.
+const seen = new Set<string>();
 export function Cover({
   story,
   style,
@@ -433,6 +436,10 @@ export function Cover({
         story.image,
       ].filter((u, i, all): u is string => !!u && all.indexOf(u) === i);
   const remote = choices[stage];
+  const preview =
+    size === "full" && !src && !local && remote && !seen.has(remote)
+      ? [story.wide, story.thumb].find((u) => u && u !== remote && seen.has(u))
+      : undefined;
   const fallback = !local && !remote;
   const dark = useColorScheme() === "dark";
   return (
@@ -466,6 +473,9 @@ export function Cover({
           // A picture already on the phone is shown at once; only a new download fades in.
           cachePolicy="memory-disk"
           transition={{ duration: 180, skipOnCacheHit: "all" }}
+          placeholder={preview ? { uri: preview } : undefined}
+          placeholderContentFit="cover"
+          onLoad={() => remote && seen.add(remote)}
           recyclingKey={String(story.id) + (src ?? "")}
           onError={() => setStage((n) => n + 1)}
           accessible={!!alt}

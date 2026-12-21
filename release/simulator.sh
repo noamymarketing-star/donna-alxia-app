@@ -185,17 +185,54 @@ drawing_check() {
   done
   sleep 1; snap drawing
 }
+# Reading: the cards of a table, a link to another article and back to the same place, and the same
+# paragraph on top after the text grows. The first link comes from the site, the second is bundled.
+reading_checks() { # reading_checks [prefix of the pictures]
+  open_app donnaalxia://article/42906
+  local step
+  for step in $(seq 1 60); do
+    find_label "לק רגיל מול לק ג'ל" StaticText 420 >/dev/null && break
+    idb ui swipe --udid "$device" --duration 0.5 200 640 200 330
+    sleep 1
+  done
+  sleep 1; snap "${1:-}table"
+  for step in $(seq 1 20); do
+    find_label "למה לק ג'ל מתקלף" Button 700 >/dev/null && break
+    idb ui swipe --udid "$device" --duration 0.5 200 640 200 330
+    sleep 1
+  done
+  sleep 1; snap "${1:-}links"
+  tap "איך להסיר לק ג׳ל בבית" Button; sleep 6; snap "${1:-}linked"
+  tap "חזרה" Button; sleep 3; snap "${1:-}links-back"
+  tap "למה לק ג'ל מתקלף" Button; sleep 3; snap "${1:-}linked-bundled"
+  tap "חזרה" Button; sleep 3
+  tap "גודל הכתב" Button; sleep 1; snap "${1:-}size-before"
+  tap "הגדלה" Button; tap "הגדלה" Button; tap "הגדלה" Button; sleep 2; snap "${1:-}size-after"
+  tap "הקטנה" Button; tap "הקטנה" Button; tap "הקטנה" Button; sleep 2; snap "${1:-}size-again"
+}
+# A film of choosing a topic: its cover story must not change after it appears.
+topic_film() {
+  open_app donnaalxia://magazine
+  xcrun simctl io "$device" recordVideo --codec h264 --force screenshots/touch-topic.mp4 &
+  local film=$!
+  sleep 3; tap "שיער" Button; sleep 5
+  kill -INT "$film"; wait "$film" || true
+}
 if $ax; then drawing_check || echo "::warning::The drawing check stopped early"; fi
 if $sample; then
   $ax || { echo "No touches on this machine"; exit 1; }
   ad_checks || echo "::warning::The ad check stopped early"
+  reading_checks || echo "::warning::The reading check stopped early"
+  topic_film || echo "::warning::The topic film stopped early"
   xcrun simctl ui "$device" appearance dark
+  reading_checks dark- || echo "::warning::The dark reading check stopped early"
   ad_checks dark- || echo "::warning::The dark ad check stopped early"
   xcrun simctl ui "$device" appearance light
   touch_checks || echo "::warning::A touch check stopped early"
   exit 0
 fi
 if $ax; then touch_checks || echo "::warning::A touch check stopped early"; fi
+if $ax; then reading_checks || echo "::warning::The reading check stopped early"; fi
 if $ax; then ad_checks || echo "::warning::The ad check stopped early"; fi
 sips -g pixelHeight -g pixelWidth screenshots/*.png
 # Each screen must differ from the others; identical files mean a screen did not open.

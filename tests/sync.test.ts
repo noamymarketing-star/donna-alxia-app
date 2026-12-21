@@ -10,6 +10,7 @@ import {
   feedURL,
   findIds,
   indexURL,
+  articleAt,
   syncIndex,
   catalogAsOf,
   indexSize,
@@ -98,9 +99,9 @@ test("New, scheduled and back-dated site articles become searchable; only times 
     const page = Number(u.searchParams.get("page"));
     const byDate = u.searchParams.has("after");
     // A scheduled post: published after the last check but last edited before it.
-    const scheduled = { id: 990001, title: { rendered: "שמן ורדים לשיער יבש &#8211; מדריך" }, categories: [463], date: "2026-12-19T09:00:00", modified: "2026-12-10T08:00:00" };
+    const scheduled = { id: 990001, slug: "%d7%a9%d7%9e%d7%9f-%D7%95%D7%A8%D7%93%D7%99%D7%9D", title: { rendered: "שמן ורדים לשיער יבש &#8211; מדריך" }, categories: [463], date: "2099-12-19T09:00:00", modified: "2026-12-10T08:00:00" };
     // A back-dated post: edited (published) now, dated weeks ago.
-    const backdated = { id: 990002, title: { rendered: "מסכת חימר" }, categories: [458], date: "2026-11-02T09:00:00", modified: "2026-12-18T09:00:00" };
+    const backdated = { id: 990002, title: { rendered: "מסכת חימר" }, categories: [458], date: "2026-11-02T09:00:00", modified: "2099-12-18T09:00:00" };
     const rows = byDate ? (page === 1 ? [scheduled] : []) : page === 1 ? [backdated, scheduled] : [];
     return Response.json(rows, { headers: { "X-WP-TotalPages": byDate ? "1" : "2" } });
   });
@@ -115,10 +116,12 @@ test("New, scheduled and back-dated site articles become searchable; only times 
   assert.ok(calls.some((u) => u.searchParams.get("after") === catalogAsOf.date));
   assert.ok(calls.some((u) => u.searchParams.get("modified_after") === catalogAsOf.modified));
   assert.equal(result.found.length, 2, "the same post found twice is one entry");
-  assert.deepEqual(result.next, { date: "2026-12-19T09:00:00", modified: "2026-12-18T09:00:00" });
+  assert.deepEqual(result.next, { date: "2099-12-19T09:00:00", modified: "2099-12-18T09:00:00" });
   assert.equal(indexSize(), before + 2);
   assert.deepEqual(findIds("שמן ורדים", ""), [990001]);
   assert.deepEqual(findIds("שמן", "שיער").slice(0, 1), [990001]);
+  // A link in another article to the one just published opens it in the app.
+  assert.equal(articleAt("https://blogs.donnaalxia.com/שמן-ורדים/"), 990001);
   // Newest first: the article published after the catalog leads the existing ones.
   assert.equal(findIds("חימר", "טיפוח פנים")[0], 990002);
   assert.ok(!findIds("חימר", "שיער").includes(990002));
