@@ -28,6 +28,9 @@ adb shell input keyevent 82
 adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell settings put secure show_ime_with_hard_keyboard 1
+# On a slow machine the emulator's own home screen can stop responding, and its message covers
+# the app. Messages are hidden; the end of this script still fails if our app stops responding.
+adb shell settings put global hide_error_dialogs 1
 # The development certificate signs this test package only.
 signer=$(ls -d "$sdk"/build-tools/* | sort -V | tail -1)/apksigner
 "$signer" sign --ks android/app/debug.keystore --ks-pass pass:android --out test.apk \
@@ -131,6 +134,6 @@ adb shell cmd uimode night no
 adb shell settings put system font_scale 1.5; sleep 2; screens large-
 adb shell settings put system font_scale 1.0
 adb logcat -d > screenshots/logcat.txt
-if grep -E "FATAL EXCEPTION|ReactNativeJS.*(Error|Exception)" screenshots/logcat.txt; then
+if grep -E "FATAL EXCEPTION|ANR in $app|ReactNativeJS.*(Error|Exception)" screenshots/logcat.txt; then
   echo "The app reported an error"; exit 1
 fi
