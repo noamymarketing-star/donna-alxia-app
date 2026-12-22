@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   adSpot,
   address,
@@ -19,6 +20,7 @@ import {
   withSteps,
   filterStories,
   toggleSaved,
+  fromApp,
 } from "../src/model";
 import issue from "../src/issue.json";
 
@@ -272,4 +274,88 @@ test("The place in an article is the same paragraph with ads, without them and w
   }
   assert.equal(placeOf(5600, 5600, both), 1);
   assert.equal(placeOf(50, 0, []), 0);
+});
+test("A link to the shop says it came from the app", () => {
+  const shop = "https://www.donnaalxia.com";
+  const tag = "utm_source=donna-app&utm_medium=app";
+  const cases = [
+    [shop, `${shop}?${tag}`],
+    [`${shop}/product-category/blush/`, `${shop}/product-category/blush/?${tag}`],
+    [`${shop}/shop/?orderby=price&paged=2`, `${shop}/shop/?orderby=price&paged=2&${tag}`],
+    [`${shop}/shop/?`, `${shop}/shop/?${tag}`],
+    [`${shop}/product/x/#reviews`, `${shop}/product/x/?${tag}#reviews`],
+    [`${shop}/p?a=1#b?utm_source=c`, `${shop}/p?a=1&${tag}#b?utm_source=c`],
+    ["http://www.donnaalxia.com/a", `http://www.donnaalxia.com/a?${tag}`],
+    ["https://WWW.DonnaAlxia.com/A", `https://WWW.DonnaAlxia.com/A?${tag}`],
+  ];
+  for (const [url, expected] of cases) assert.equal(fromApp(url), expected);
+});
+test("A shop link that has a medium but no source keeps its medium", () => {
+  const shop = "https://www.donnaalxia.com/a";
+  assert.equal(
+    fromApp(`${shop}?utm_medium=email&x=%D7%A1#top`),
+    `${shop}?utm_medium=email&x=%D7%A1&utm_source=donna-app#top`,
+  );
+});
+test("The blog's own source on a shop link is replaced by the app's", () => {
+  const shop = "https://www.donnaalxia.com/product-category/%d7%90/";
+  const blog = "utm_source=blogs.donnaalxia.com";
+  const app = "utm_source=donna-app";
+  const rest = "utm_campaign=inline-content&utm_content=40708&utm_term=%D7%A1%D7%95%D7%9E%D7%A7";
+  const cases = [
+    [`?${blog}&utm_medium=referral&${rest}`, `?${app}&utm_medium=app&${rest}`],
+    [`?q=%D7%A9&utm_medium=referral&${blog}#%D7%90`, `?q=%D7%A9&utm_medium=app&${app}#%D7%90`],
+    [`?${blog}&${rest}#reviews`, `?${app}&${rest}&utm_medium=app#reviews`],
+    [`?${blog}`, `?${app}&utm_medium=app`],
+    [`?${blog}&`, `?${app}&utm_medium=app`],
+  ];
+  for (const [query, expected] of cases) {
+    const tagged = fromApp(shop + query);
+    assert.equal(tagged, shop + expected);
+    assert.equal(fromApp(tagged), tagged);
+  }
+});
+test("Other links, and a link that names another source, are left as they are", () => {
+  for (const url of [
+    "https://www.donnaalxia.com/?utm_source=newsletter&utm_medium=email",
+    "https://www.donnaalxia.com/?utm_source=blogs.donnaalxia.com.example.com",
+    "https://www.donnaalxia.com/?utm_source=Blogs.DonnaAlxia.com",
+    "https://www.donnaalxia.com/?utm_source=blogs.donnaalxia.com&utm_source=mail",
+    "https://www.donnaalxia.com/?utm_source=",
+    "https://www.donnaalxia.com/?utm_source&x=1",
+    "https://www.donnaalxia.com/a?x=1&UTM_SOURCE=mail#top",
+    "https://www.donnaalxia.com/?utm%5Fsource=mail",
+    "https://www.donnaalxia.com/?utm%5Fsource=blogs.donnaalxia.com",
+    "https://www.donnaalxia.com/?%E0%A4%A=1&utm_source=mail",
+    "https://example.com/?utm_source=blogs.donnaalxia.com",
+    "https://blogs.donnaalxia.com/contact/",
+    "https://donnaalxia.com/a",
+    "https://us.donnaalxia.com/a",
+    "https://www.donnaalxia.com.example.com/a",
+    "https://www.donnaalxia.com@example.com/a",
+    "https://www.donnaalxia.com:8080/a",
+    "https://example.com/?to=https://www.donnaalxia.com/",
+    "ftp://www.donnaalxia.com/a",
+    "mailto:Info@donnaalxia.com",
+    "www.donnaalxia.com/a",
+    "https://www.donnaalxia.com/a b",
+    "https//www.donnaalxia.com",
+    "",
+  ])
+    assert.equal(fromApp(url), url);
+  // A paid link stays plain words, so it is never opened and never tagged.
+  assert.equal(address("https://www.donnaalxia.com/a", "sponsored"), undefined);
+});
+test("Every page the app opens goes through the shop tag", () => {
+  const ui = readFileSync(new URL("../src/ui.tsx", import.meta.url), "utf8");
+  assert.ok(ui.includes("const target = fromApp(url);"));
+  assert.ok(ui.includes("openBrowserAsync(target,"));
+  assert.ok(ui.includes("Linking.openURL(target)"));
+});
+test("The info screen offers to report an ad by mail to the address it already shows", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.ok(app.includes('const support = "Info@donnaalxia.com";'));
+  assert.ok(app.includes("אפשר לכתוב ל־{support}."));
+  assert.ok(app.includes("Linking.openURL(`mailto:${support}`)"));
+  assert.ok(app.includes("ראית פרסומת שלא מתאימה? אפשר לדווח לנו"));
 });

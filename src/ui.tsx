@@ -15,6 +15,7 @@ import {
   Platform,
   DynamicColorIOS,
   Appearance,
+  AccessibilityInfo,
 } from "react-native";
 import { Image } from "expo-image";
 import * as WebBrowser from "expo-web-browser";
@@ -28,7 +29,7 @@ import {
 } from "lucide-react-native";
 import { LinearGradient } from "expo-linear-gradient";
 import { covers } from "./covers";
-import { Story, topics, isFresh } from "./model";
+import { Story, topics, isFresh, fromApp } from "./model";
 import issue from "./issue.json";
 
 export const archive = issue as Story[];
@@ -125,29 +126,30 @@ export const field: TextStyle = {
   backgroundColor: surface,
 };
 // The form stands at the end of its page, and the page can scroll to its end only after it has made
-// room for the keyboard. That happens at another moment on each phone: Android makes room after it
-// reports the keyboard, iOS while the keyboard slides in, on a slow iPhone also after the report.
-// So the page scrolls at the report, when its height changes (it calls the returned function), and
-// once more on iOS when the slide is over. A page already at its end does not move.
+// room for the keyboard. That happens after both phones report the keyboard: the room is added by
+// KeyboardAvoidingView, which waits for the same report, and on iOS also while the keyboard slides
+// in. So the page scrolls at the report, again when its height changes (it calls the returned
+// function), and once more 400 ms after the last of these. The last scroll is needed on Android too:
+// React Native runs a scroll command before the other changes waiting with it, so the scroll at the
+// height change can be measured against the old height and stop with the button behind the keyboard.
+// A page already at its end does not move.
 export function useFormAboveKeyboard(
   scroll: React.RefObject<React.ComponentRef<typeof ScrollView> | null>,
   input: React.RefObject<React.ComponentRef<typeof TextInput> | null>,
 ) {
   const again = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const toEnd = () => {
-    if (input.current?.isFocused()) scroll.current?.scrollToEnd();
+    if (input.current?.isFocused()) scroll.current?.scrollToEnd({ animated: !motionless() });
   };
   const show = () => {
     toEnd();
-    if (Platform.OS !== "ios") return;
     clearTimeout(again.current);
     again.current = setTimeout(toEnd, 400);
   };
   React.useEffect(() => {
-    const shown =
-      Platform.OS === "ios" ? Keyboard.addListener("keyboardDidShow", show) : undefined;
+    const shown = Keyboard.addListener("keyboardDidShow", show);
     return () => {
-      shown?.remove();
+      shown.remove();
       clearTimeout(again.current);
     };
   }, []);
@@ -162,17 +164,40 @@ export const pressed = ({ pressed }: { pressed: boolean }) => ({
 });
 // Site pages open in an in-app Safari sheet, so the reader returns to the magazine with "Done".
 export function openURL(url: string, fail: (s: string) => void) {
+  const target = fromApp(url);
   // The Safari sheet takes plain color strings, not dynamic ones.
   const dark = Appearance.getColorScheme() === "dark";
-  WebBrowser.openBrowserAsync(url, {
+  WebBrowser.openBrowserAsync(target, {
     controlsColor: dark ? "#F29BBA" : "#801E44",
     toolbarColor: dark ? "#161012" : "#FFFCFB",
     dismissButtonStyle: "done",
     presentationStyle: WebBrowser.WebBrowserPresentationStyle.PAGE_SHEET,
   }).catch(() =>
-    Linking.openURL(url).catch(() => fail("לא ניתן לפתוח את הקישור כרגע")),
+    Linking.openURL(target).catch(() => fail("לא ניתן לפתוח את הקישור כרגע")),
   );
 }
+// "Reduce Motion" on iPhone, "Remove animations" on Android. It is asked once, when the app starts,
+// and followed from then on. While it is on, nothing in the app fades or glides.
+let still = false;
+const watchers = new Set<() => void>();
+function setStill(on: boolean) {
+  still = on;
+  watchers.forEach((tell) => tell());
+}
+AccessibilityInfo.isReduceMotionEnabled().then(setStill, () => {});
+AccessibilityInfo.addEventListener("reduceMotionChanged", setStill);
+function watchStill(tell: () => void) {
+  watchers.add(tell);
+  return () => {
+    watchers.delete(tell);
+  };
+}
+export const motionless = () => still;
+export const useStill = () => React.useSyncExternalStore(watchStill, motionless, motionless);
+// The smallest side of something to press. Apple asks for 44 points and Android for 48 dp, so only
+// Android grows: the iPhone keeps the size given here.
+export const touch = (size: number) =>
+  Platform.OS === "android" ? Math.max(size, 48) : size;
 export function Tap({
   label,
   action,
@@ -223,7 +248,7 @@ export function Icon({
     <Tap
       label={label}
       action={action}
-      style={{ width: 44, height: 44, ...center, ...style }}
+      style={{ width: touch(44), height: touch(44), ...center, ...style }}
     >
       <Glyph
         size={size}
@@ -300,7 +325,7 @@ export function Bar({
         <Tap
           label={link}
           action={action}
-          style={{ ...row, gap: 5, minHeight: 44 }}
+          style={{ ...row, gap: 5, minHeight: touch(44) }}
         >
           <Text style={[strong, { fontSize: 14, color: wine }]}>{link}</Text>
           <ChevronLeft size={16} color={wine} />
@@ -341,7 +366,7 @@ export function Chips({
     if (Platform.OS === "android")
       requestAnimationFrame(() => requestAnimationFrame(() => reveal(false)));
   };
-  React.useEffect(() => reveal(true), [value]);
+  React.useEffect(() => reveal(!motionless()), [value]);
   return (
     <View style={{ minHeight: 53 }}>
       <ScrollView
@@ -378,7 +403,7 @@ export function Chips({
               label={t || "הכול"}
               selected={value === t}
               action={() => change(t)}
-              style={{ minHeight: 44, ...center }}
+              style={{ minHeight: touch(44), ...center }}
             >
               <View
                 style={{
@@ -427,6 +452,7 @@ export function Cover({
   size?: "thumb" | "wide" | "full";
 }) {
   const [stage, setStage] = useState(0);
+  const still = useStill();
   const local = !src ? covers[story.id] : undefined;
   const choices = src
     ? [src]
@@ -472,7 +498,7 @@ export function Cover({
           contentFit="cover"
           // A picture already on the phone is shown at once; only a new download fades in.
           cachePolicy="memory-disk"
-          transition={{ duration: 180, skipOnCacheHit: "all" }}
+          transition={still ? null : { duration: 180, skipOnCacheHit: "all" }}
           placeholder={preview ? { uri: preview } : undefined}
           placeholderContentFit="cover"
           onLoad={() => remote && seen.add(remote)}
@@ -509,10 +535,13 @@ export function Save({
       action={() => a.save(s)}
       selected={active}
       style={{
-        width: 44,
-        height: 44,
+        width: touch(44),
+        height: touch(44),
         ...center,
-        ...(float ? { position: "absolute", end: 6, top: 6 } : {}),
+        // A larger box moves out toward the corner, so the circle on the picture stays put.
+        ...(float
+          ? { position: "absolute", end: 6 - (touch(44) - 44) / 2, top: 6 - (touch(44) - 44) / 2 }
+          : {}),
       }}
     >
       <View
@@ -624,7 +653,7 @@ export function Hero({ s, a }: { s: Story; a: Actions }) {
           <Meta story={s} inverse />
           <View style={[row, { alignItems: "flex-end", gap: 11 }]}>
             <Text
-              numberOfLines={3}
+              numberOfLines={4}
               maxFontSizeMultiplier={1.25}
               style={[
                 title,

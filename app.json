@@ -3,7 +3,7 @@
     "name": "Donna Alxia",
     "slug": "donna-alxia",
     "scheme": "donnaalxia",
-    "version": "1.1.1",
+    "version": "1.2.0",
     "platforms": [
       "ios",
       "android",
@@ -14,10 +14,11 @@
     "icon": "./assets/icon.png",
     "android": {
       "package": "com.donnaalxia.magazine",
-      "versionCode": 4,
+      "versionCode": 5,
       "allowBackup": false,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive.png",
+        "monochromeImage": "./assets/monochrome.png",
         "backgroundColor": "#761F40"
       },
       "blockedPermissions": [
@@ -28,7 +29,8 @@
         "android.permission.READ_MEDIA_AUDIO",
         "android.permission.RECORD_AUDIO",
         "android.permission.SYSTEM_ALERT_WINDOW",
-        "com.google.android.gms.permission.AD_ID"
+        "com.google.android.gms.permission.AD_ID",
+        "android.permission.ACCESS_ADSERVICES_AD_ID"
       ]
     },
     "ios": {

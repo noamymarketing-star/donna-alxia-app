@@ -66,6 +66,7 @@ import {
   muted,
   border,
   openURL,
+  touch,
 } from "./ui";
 import { nextStep, Update } from "./Routine";
 
@@ -414,7 +415,7 @@ export default function Reader({
       keyboardVerticalOffset={insets.top}
     >
       <View style={[spread, { paddingHorizontal: 9, height: 55 }]}>
-        <Tap label="חזרה" action={finish} style={{ ...row, minHeight: 44 }}>
+        <Tap label="חזרה" action={finish} style={{ ...row, minHeight: touch(44) }}>
           <ChevronRight color={ink} size={25} />
           <Text style={type}>חזרה</Text>
         </Tap>
@@ -525,7 +526,7 @@ export default function Reader({
           <Tap
             label="לכתבה המקורית באתר"
             action={() => openURL(s.url, notify)}
-            style={{ ...row, gap: 7, minHeight: 44 }}
+            style={{ ...row, gap: 7, minHeight: touch(44) }}
           >
             <ExternalLink color={wine} size={17} />
             <Text style={[strong, { color: wine }]}>לכתבה המקורית באתר</Text>
@@ -570,7 +571,7 @@ export default function Reader({
                     style={{
                       ...row,
                       justifyContent: "center",
-                      minHeight: 44,
+                      minHeight: touch(44),
                       gap: 7,
                       flex: 1,
                       backgroundColor: part === i ? surface : "transparent",

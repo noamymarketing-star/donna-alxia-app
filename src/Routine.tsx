@@ -46,6 +46,8 @@ import {
   muted,
   border,
   Actions,
+  touch,
+  motionless,
 } from "./ui";
 import {
   Library,
@@ -177,7 +179,7 @@ export function Routine({
                     ...row,
                     justifyContent: "center",
                     flex: 1,
-                    minHeight: 45,
+                    minHeight: touch(45),
                     gap: 7,
                     borderRadius: 14,
                     backgroundColor: part === i ? surface : "transparent",
@@ -341,7 +343,7 @@ export function Routine({
                           setTarget(s);
                           setName(s.label);
                           input.current?.focus();
-                          scroll.current?.scrollToEnd();
+                          scroll.current?.scrollToEnd({ animated: !motionless() });
                         }}
                       />
                       <Icon
@@ -440,7 +442,7 @@ function PressableStep({
       label={label}
       value={checked ? "בוצע" : "לא בוצע"}
       action={toggle}
-      style={{ ...row, minHeight: 47, flex: 1, gap: 13 }}
+      style={{ ...row, minHeight: touch(47), flex: 1, gap: 13 }}
     >
       <View
         style={[

@@ -42,6 +42,7 @@ import {
   white,
   palette,
   border,
+  touch,
 } from "./ui";
 
 type FeedProps = {
@@ -222,7 +223,7 @@ export default function Feed({
         >
           <Search size={21} color={muted} />
           <TextInput
-            style={[typed, { padding: 0, flex: 1, minHeight: 46 }]}
+            style={[typed, { padding: 0, flex: 1, minHeight: touch(46) }]}
             ref={searchInput}
             accessibilityLabel="חיפוש כתבות"
             autoFocus={focus}
@@ -336,7 +337,7 @@ export default function Feed({
                     style={{
                       paddingHorizontal: 15,
                       ...center,
-                      minHeight: 44,
+                      minHeight: touch(44),
                       borderWidth: 1,
                       borderColor: border,
                       borderRadius: 25,
@@ -362,6 +363,8 @@ export default function Feed({
                   backgroundColor: soft,
                   padding: 11,
                   marginBottom: 9,
+                  // One line of text leaves this a little short for Android.
+                  minHeight: touch(0),
                 }}
               >
                 <Text style={[small, { flex: 1, color: wine }]}>

@@ -23,6 +23,8 @@ type IndexState = {
 let state: IndexState = { since: catalogAsOf, entries: [], parents: [], checked: 0 };
 const max = (a: string, b?: string) => (typeof b === "string" && b > a ? b : a);
 let home: { items: Story[]; at: number } | undefined;
+// Counts the resets, so that a check of the site that began before one is thrown away.
+let resets = 0;
 
 const valid = (s: Story) =>
   Number.isInteger(s?.id) && typeof s.title === "string" && Array.isArray(s.blocks);
@@ -54,6 +56,14 @@ export async function restore() {
   }
 }
 export const cachedHome = () => home?.items;
+// The reader's reset: the copies kept from the site are deleted at once, and from the next launch
+// the app starts from the catalog it was built with. Titles already loaded stay in memory until then.
+export async function forget() {
+  resets++;
+  state = { since: catalogAsOf, entries: [], parents: [], checked: 0 };
+  home = undefined;
+  await AsyncStorage.multiRemove([INDEX, HOME]).catch(() => {});
+}
 export function rememberHome(items: Story[]) {
   home = { items: items.slice(0, 12), at: Date.now() };
   AsyncStorage.setItem(HOME, JSON.stringify(home)).catch(() => {});
@@ -63,12 +73,14 @@ const HOUR = 36e5;
 // to the foreground, at most every 15 minutes. Returns how many new articles it found.
 export async function refreshIndex(signal: AbortSignal, force = false) {
   if (!force && Date.now() - state.checked < HOUR / 4) return 0;
+  const began = resets;
   const [index, parents] = await Promise.all([
     syncIndex(state.since, signal),
     state.parents.length && Date.now() - state.checked < 24 * HOUR
       ? Promise.resolve(state.parents)
       : syncTopics(signal).catch(() => state.parents),
   ]);
+  if (began !== resets) return 0;
   const known = new Set(state.entries.map((e) => e.id));
   const fresh = index.found.filter((e) => !known.has(e.id));
   // Changed posts replace their older entry, so an edited title is remembered too.

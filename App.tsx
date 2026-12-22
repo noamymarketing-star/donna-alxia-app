@@ -65,12 +65,14 @@ import {
   Actions,
   openURL,
   archive,
+  touch,
 } from "./src/ui";
 import Feed from "./src/Feed";
 import { Routine, Update } from "./src/Routine";
 import Reader from "./src/Reader";
-import { restore, refreshIndex, cachedHome } from "./src/store";
+import { restore, refreshIndex, cachedHome, forget } from "./src/store";
 import { useAdChoices } from "./src/ads";
+import appConfig from "./app.json";
 
 const KEY = "donna.library.v1";
 const tabs = [
@@ -86,6 +88,7 @@ const links = [
   ["מדיניות המערכת", "/editorial-policy/"],
   ["גילוי נאות", "/disclosure/"],
 ];
+const support = "Info@donnaalxia.com";
 function AdChoices() {
   const choose = useAdChoices();
   return choose ? <CTA label="הגדרות פרסום" ghost action={choose} /> : null;
@@ -513,7 +516,7 @@ function Magazine() {
               }}
             />
             <Text style={[title, { fontSize: 24 }]}>מידע והגדרות</Text>
-            <View style={{ width: 44 }} />
+            <View style={{ width: touch(44) }} />
           </View>
           <ScrollView
             contentContainerStyle={{
@@ -546,11 +549,31 @@ function Magazine() {
               אחרים נפתחים בדפדפן וכפופים למדיניות של האתר שאליו הם מובילים.
             </Text>
             <Text style={type}>
-              כדי להסיר כתבה, לחצי שוב על הסימנייה. מחיקת הנתונים למטה תאפס גם
-              את השגרות ואת היסטוריית הקריאה. לפניות בנושאי פרטיות אפשר לכתוב
-              ל־Info@donnaalxia.com.
+              כדי להסיר כתבה, לחצי שוב על הסימנייה. איפוס הנתונים למטה מוחק את
+              הכתבות ששמרת, את מקומות הקריאה, את גודל הכתב, את השגרות והסימונים,
+              וגם את עמוד הבית ואת כותרות הכתבות שנשמרו מהאתר. תמונות במטמון
+              ונתונים של רכיב הפרסומות של Google אינם נמחקים. לפניות בנושאי
+              פרטיות אפשר לכתוב ל־{support}.
             </Text>
             <AdChoices />
+            <Tap
+              label={`ראית פרסומת שלא מתאימה? אפשר לדווח לנו בדוא״ל ${support}`}
+              action={() =>
+                Linking.openURL(`mailto:${support}`).catch(() =>
+                  notify("לא ניתן לפתוח את הקישור כרגע"),
+                )
+              }
+              style={{
+                justifyContent: "center",
+                minHeight: 48,
+                paddingVertical: 8,
+                borderBottomWidth: 1,
+                borderBottomColor: border,
+              }}
+            >
+              <Text style={type}>ראית פרסומת שלא מתאימה? אפשר לדווח לנו</Text>
+              <Text style={[strong, { color: wine }]}>{support}</Text>
+            </Tap>
             {links.map(([label, path]) => (
               <Tap
                 key={path}
@@ -578,6 +601,7 @@ function Magazine() {
                   action={() => {
                     canWrite(true);
                     setLib(initial());
+                    forget();
                     ask(false);
                     nav(0);
                     notify("הנתונים אופסו");
@@ -593,7 +617,7 @@ function Magazine() {
               />
             )}
             <Text style={[small, { textAlign: "center" }]}>
-              Donna Alxia · 1.1.1
+              Donna Alxia · {appConfig.expo.version}
             </Text>
           </ScrollView>
         </View>

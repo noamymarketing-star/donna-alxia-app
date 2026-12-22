@@ -143,6 +143,55 @@ form_checks() { # form_checks <times>
   done
   return $covered
 }
+# Android asks for 48 dp on each side of what a finger presses. Each "Target" line must say OK.
+big() { # big <label>: the first element whose description starts with the label is 48 dp or more
+  local density
+  density=$(adb shell wm density | grep -oE "[0-9]+" | tail -1)
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+  adb exec-out cat /sdcard/ui.xml > ui.xml
+  python3 - "$1" "$density" <<'PY'
+import re,sys
+import xml.etree.ElementTree as T
+want,density=sys.argv[1],int(sys.argv[2])
+for n in T.parse("ui.xml").iter("node"):
+    if n.get("content-desc","").startswith(want):
+        a,b,c,d=map(int,re.findall(r"\d+",n.get("bounds")))
+        w,h=(c-a)*160/density,(d-b)*160/density
+        ok=min(w,h)>=47.5
+        print(f"Target {'OK' if ok else 'TOO SMALL'}: {want} is {w:.0f}x{h:.0f} dp")
+        sys.exit(0 if ok else 1)
+print(f"Target MISSING: {want}"); sys.exit(1)
+PY
+}
+touch_sizes() {
+  local small=0 label
+  open donnaalxia://magazine
+  for label in "חיפוש" "מידע והגדרות" "הכול" "שמירת הכתבה" "לכל הנושאים"; do big "$label" || small=1; done
+  open donnaalxia://article/42751
+  for label in "חזרה" "גודל הכתב" "שיתוף כתבה"; do big "$label" || small=1; done
+  open donnaalxia://routine
+  # The evening step is on the evening list, which opens by itself only from 17:00.
+  tap "ערב"; sleep 1
+  for label in "בוקר" "ערב" "עריכה" "הסרת איפור"; do big "$label" || small=1; done
+  return $small
+}
+# Reset, late in the run because it empties the app. The network is cut before the reset, so the app
+# cannot fetch the site again: reset-magazine must show the cover that comes with the app, and
+# reset-saved and reset-routine nothing saved and no step marked. These pictures are judged by eye.
+reset_check() {
+  open donnaalxia://magazine; tap "מידע והגדרות"; sleep 2
+  for swipe in 1 2 3 4 5 6 7 8; do
+    find_text "איפוס הנתונים האישיים" >/dev/null && break
+    adb shell input swipe 540 1900 540 600 300; sleep 1
+  done
+  tap "איפוס הנתונים האישיים"; sleep 1; adb shell input swipe 540 1900 540 600 300; sleep 1
+  adb shell cmd connectivity airplane-mode enable; sleep 3
+  tap "מחיקה ואיפוס"; sleep 1; snap reset-done
+  open donnaalxia://saved; snap reset-saved
+  open donnaalxia://routine; snap reset-routine
+  open donnaalxia://magazine; snap reset-magazine
+  adb shell cmd connectivity airplane-mode disable
+}
 errors() { # the check fails if the app crashed or stopped responding
   adb logcat -d > screenshots/logcat.txt
   if grep -E "FATAL EXCEPTION|ANR in $app|ReactNativeJS.*(Error|Exception)" screenshots/logcat.txt; then
@@ -162,6 +211,8 @@ esac
 screens en-
 adb shell cmd locale set-app-locales $app --user 0 --locales he-IL
 screens he-
+# A small or missing target fails the run at its end, so that the other checks still run.
+small=0; touch_sizes || small=1
 open donnaalxia://discover
 tap "ציפורניים"; sleep 4; snap touch-topic-nails
 open donnaalxia://discover
@@ -203,5 +254,7 @@ adb shell cmd uimode night yes; sleep 2; screens dark-
 adb shell cmd uimode night no
 adb shell settings put system font_scale 1.5; sleep 2; screens large-
 adb shell settings put system font_scale 1.0
+reset_check
 errors
 form_checks 3
+exit $small

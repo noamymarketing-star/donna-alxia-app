@@ -166,6 +166,44 @@ export function address(href = "", rel = "") {
   if (!host || /\s/.test(url) || /\bsponsored\b/i.test(rel)) return;
   return /(^|\.)(amzn\.\w+|amazon\.[\w.]+)$/.test(host) ? undefined : url;
 }
+// A link to the shop says it came from the app, so the shop's own statistics can tell. Only the
+// shop's host is tagged. The blog's articles already name the blog as the source of their shop
+// links, so that value is replaced. A link that names any other source is left as it is.
+export function fromApp(url: string) {
+  const parts = /^(https?:\/\/www\.donnaalxia\.com(?![^/?#])[^?#\s]*)(\?[^#\s]*)?(#\S*)?$/i.exec(url);
+  if (!parts) return url;
+  const [, page, query = "", fragment = ""] = parts;
+  const pairs = query.slice(1).split("&");
+  // A name may come percent-encoded ("utm%5Fsource"); the shop's server reads it as the same name.
+  const is = (name: string) => (pair: string) => {
+    let key = pair.split("=")[0];
+    try {
+      key = decodeURIComponent(key);
+    } catch {
+      // a broken escape: the name is compared as it is written
+    }
+    return key.toLowerCase() === name;
+  };
+  const sources = pairs.filter(is("utm_source"));
+  const hasMedium = pairs.some(is("utm_medium"));
+  const add = (to: string, tag: string) =>
+    `${to}${!to ? "?" : /[?&]$/.test(to) ? "" : "&"}${tag}`;
+  if (!sources.length) {
+    const tag = hasMedium ? "utm_source=donna-app" : "utm_source=donna-app&utm_medium=app";
+    return page + add(query, tag) + fragment;
+  }
+  if (sources.length > 1 || sources[0] !== "utm_source=blogs.donnaalxia.com") return url;
+  const swapped = `?${pairs
+    .map((pair) =>
+      is("utm_source")(pair)
+        ? "utm_source=donna-app"
+        : is("utm_medium")(pair)
+          ? "utm_medium=app"
+          : pair,
+    )
+    .join("&")}`;
+  return page + (hasMedium ? swapped : add(swapped, "utm_medium=app")) + fragment;
+}
 // While a text is put together, two private characters mark where each link starts and ends.
 const OPEN = "\ue000",
   CLOSE = "\ue001";

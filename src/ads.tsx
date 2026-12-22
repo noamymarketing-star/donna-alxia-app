@@ -6,11 +6,13 @@ import mobileAds, {
   BannerAd,
   BannerAdSize,
   MaxAdContentRating,
+  TestIds,
 } from "react-native-google-mobile-ads";
 import config from "./ads.json";
+import { adUnit, type Place } from "./adUnit";
 import { small, center } from "./ui";
 
-export type Place = "article" | "articleEnd" | "list";
+export type { Place };
 const ids = Platform.OS === "ios" ? config.ios : config.android;
 
 // Ads start when the first one is about to be needed, never while the app opens. Google's consent
@@ -101,7 +103,7 @@ export function Ad({ place, scroll }: { place: Place; scroll: AdScroll }) {
       {allowed && (
         <View style={{ width: 300, height: 250 }}>
           <BannerAd
-            unitId={ids[place]}
+            unitId={adUnit(place, ids, TestIds.BANNER, __DEV__)}
             size={BannerAdSize.MEDIUM_RECTANGLE}
             requestOptions={{ requestNonPersonalizedAdsOnly: true }}
             onAdLoaded={() => setStep((now) => (now === "loading" ? "loaded" : now))}
